@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
+import 'inter.dart';
 
 class AppTheme {
   AppTheme._();
@@ -19,14 +19,14 @@ class AppTheme {
         surface: AppColors.cardBg,
         brightness: Brightness.light,
       ),
-      textTheme: GoogleFonts.interTextTheme(),
+      fontFamily: 'Inter',
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.primaryNavy,
         foregroundColor: AppColors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.inter(
+        titleTextStyle: inter(
           fontSize: 18,
           fontWeight: FontWeight.w700,
           color: AppColors.white,
@@ -39,23 +39,23 @@ class AppTheme {
         indicatorColor: AppColors.amberLight,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return GoogleFonts.inter(
+            return inter(
               fontSize: 10,
               fontWeight: FontWeight.w700,
               color: AppColors.primaryNavy,
             );
           }
-          return GoogleFonts.inter(
+          return inter(
             fontSize: 10,
             fontWeight: FontWeight.w500,
-            color: AppColors.textMuted,
+            color: AppColors.textSecondary,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return const IconThemeData(color: AppColors.primaryNavy, size: 22);
           }
-          return const IconThemeData(color: AppColors.textMuted, size: 22);
+          return const IconThemeData(color: AppColors.textSecondary, size: 22);
         }),
         height: 72,
         elevation: 0,
@@ -93,8 +93,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.secondaryRed),
         ),
-        labelStyle: GoogleFonts.inter(color: AppColors.textMuted, fontSize: 14),
-        hintStyle: GoogleFonts.inter(color: AppColors.textMuted, fontSize: 14),
+        labelStyle: inter(color: AppColors.textSecondary, fontSize: 14),
+        hintStyle: inter(color: AppColors.textMuted, fontSize: 14),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -105,10 +105,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.inter(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-          ),
+          textStyle: inter(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -119,17 +116,16 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.inter(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: inter(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.navyLight,
-        labelStyle: GoogleFonts.inter(
-          fontSize: 12,
+        selectedColor: AppColors.amberLight,
+        labelStyle: inter(
+          fontSize: 13,
           fontWeight: FontWeight.w600,
+          color: AppColors.primaryNavy,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(100)),

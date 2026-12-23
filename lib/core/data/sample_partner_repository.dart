@@ -1,0 +1,552 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import '../config/app_config.dart';
+import '../models/account.dart';
+import '../models/fleet.dart';
+import '../models/weight_limits.dart';
+import '../models/package.dart';
+import '../models/shipment.dart';
+import 'partner_exception.dart';
+import 'partner_repository.dart';
+
+part 'sample_data.dart';
+
+/// Stands in for the backend while it is not connected. Everything is invented,
+/// lives in memory and resets when the app restarts. It follows the contract's
+/// rules (statuses, roles, keys, codes) so screens behave as they will later.
+class SamplePartnerRepository implements PartnerRepository {
+  /// Shown, clearly labelled, in sample mode only.
+  static const testOtp = '123456';
+
+  static const managerEmail = 'manager@sample.fleet1';
+  static const driverEmail = 'driver@sample.fleet1';
+
+  final Duration delay;
+  final DateTime Function() _now;
+  final _SampleData _data;
+  final Map<String, (String, Object)> _answers = {};
+  Account? _account;
+
+  /// Pretends the phone has no network.
+  bool offline = false;
+
+  /// Does the next write but loses the answer, as a dropped connection would.
+  bool loseNextReply = false;
+
+  /// How many requests reached this "server".
+  int calls = 0;
+
+  SamplePartnerRepository({
+    this.delay = const Duration(milliseconds: 250),
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now,
+       _data = _SampleData((now ?? DateTime.now)());
+
+  // ── Plumbing ────────────────────────────────────────────
+
+  Future<void> _reach() async {
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    if (offline) throw const PartnerException(ErrorCode.network);
+    calls++;
+  }
+
+  Account get _me =>
+      _account ?? (throw const PartnerException(ErrorCode.notAllowed));
+
+  Never _fail(ErrorCode code, [String? detail]) =>
+      throw PartnerException(code, detail);
+
+  /// One write: same key and request gives the stored answer again.
+  Future<T> _write<T extends Object>(
+    String key,
+    String request,
+    T Function() work,
+  ) async {
+    await _reach();
+    final id = '${_me.userId}:$key';
+    final stored = _answers[id];
+    if (stored != null) {
+      if (stored.$1 != request) _fail(ErrorCode.keyReused);
+      return stored.$2 as T;
+    }
+    final result = work();
+    _answers[id] = (request, result);
+    if (loseNextReply) {
+      loseNextReply = false;
+      _fail(ErrorCode.network);
+    }
+    return result;
+  }
+
+  bool _canSee(_SampleShipment s) =>
+      _me.role == PartnerRole.manager || s.driverId == _me.userId;
+
+  _SampleShipment _find(String id) => _data.shipments.firstWhere(
+    (s) => s.id == id && _canSee(s),
+    orElse: () => _fail(ErrorCode.notFound),
+  );
+
+  _SampleShipment _findMine(String id) {
+    final s = _find(id);
+    if (_me.role != PartnerRole.driver) {
+      _fail(ErrorCode.notAllowed, 'Only the assigned driver can do this.');
+    }
+    return s;
+  }
+
+  List<T> _page<T>(
+    Iterable<T> rows,
+    Cursor? after,
+    DateTime Function(T) at,
+    String Function(T) id,
+  ) {
+    final sorted = rows.toList()
+      ..sort((a, b) {
+        final byTime = at(b).compareTo(at(a));
+        return byTime != 0 ? byTime : id(b).compareTo(id(a));
+      });
+    return sorted
+        .where(
+          (r) =>
+              after == null ||
+              at(r).isBefore(after.createdAt) ||
+              (at(r).isAtSameMomentAs(after.createdAt) &&
+                  id(r).compareTo(after.id) < 0),
+        )
+        .take(AppConfig.pageSize)
+        .toList();
+  }
+
+  // ── Account ─────────────────────────────────────────────
+
+  @override
+  Future<Account?> currentAccount() async => _account;
+
+  @override
+  Future<Account> signIn(String email, String password) async {
+    // Choosing a sample role needs no network.
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    return _account = switch (email) {
+      managerEmail => const Account(
+        userId: 'sample-manager',
+        name: 'Meera Joshi',
+        phone: '0000000001',
+        organisationName: 'Sample Transport Co.',
+        role: PartnerRole.manager,
+      ),
+      driverEmail => Account(
+        userId: _data.drivers.first.id,
+        name: _data.drivers.first.name,
+        phone: _data.drivers.first.phone,
+        organisationName: 'Sample Transport Co.',
+        role: PartnerRole.driver,
+      ),
+      _ => _fail(ErrorCode.notAllowed, 'Choose one of the sample roles.'),
+    };
+  }
+
+  @override
+  Future<void> signOut() async => _account = null;
+
+  // Sample mode has no passwords, and its sign-in page does not offer this.
+  @override
+  Future<void> sendPasswordCode(String email) async =>
+      _fail(ErrorCode.notAllowed);
+
+  @override
+  Future<Account> setPassword(String email, String code, String password) =>
+      _fail(ErrorCode.notAllowed);
+
+  // ── Reads ───────────────────────────────────────────────
+
+  @override
+  Future<List<Shipment>> listShipments({
+    required ShipmentGroup group,
+    String search = '',
+    Cursor? after,
+  }) async {
+    await _reach();
+    final text = search.toLowerCase();
+    return _page(
+      _data.shipments
+          .where(_canSee)
+          .map((s) => s.toShipment())
+          .where(
+            (s) =>
+                s.isInGroup(group) &&
+                '${s.code} ${s.pickup.city} ${s.receiver.city} '
+                        '${s.truckNumber ?? ''}'
+                    .toLowerCase()
+                    .contains(text),
+          ),
+      after,
+      (s) => s.createdAt,
+      (s) => s.id,
+    );
+  }
+
+  @override
+  Future<Shipment> getShipment(String id) async {
+    await _reach();
+    return _find(id).toShipment(full: true);
+  }
+
+  @override
+  Future<List<Package>> listPackages(String shipmentId) async {
+    await _reach();
+    return _find(shipmentId).packageList();
+  }
+
+  @override
+  Future<DashboardSummary> dashboardSummary() async {
+    await _reach();
+    final all = _data.shipments.where(_canSee).map((s) => s.toShipment());
+    int count(bool Function(Shipment) test) => all.where(test).length;
+    return DashboardSummary(
+      needsTruck: count((s) => s.needsTruck),
+      active: count((s) => !s.status.isClosed),
+      inTransit: count((s) => s.status.isMoving),
+      delivered: count((s) => s.status == ShipmentStatus.delivered),
+    );
+  }
+
+  @override
+  Future<TruckPosition?> truckPosition(String shipmentId) async {
+    await _reach();
+    final s = _find(shipmentId);
+    final age = s.gpsAge;
+    if (!s.status.isOnTruck) _fail(ErrorCode.invalidStatus);
+    if (age == null) return null;
+    return TruckPosition(
+      recordedAt: _now().subtract(age),
+      speedKmh: age.inMinutes < 10 ? 46 : 0,
+    );
+  }
+
+  int _trips(bool Function(_SampleShipment) test) =>
+      _data.shipments.where((s) => !s.status.isClosed && test(s)).length;
+
+  Truck _withTrips(Truck t) => Truck(
+    id: t.id,
+    number: t.number,
+    type: t.type,
+    axles: t.axles,
+    grossKg: t.grossKg,
+    unladenKg: t.unladenKg,
+    capacityKg: t.capacityKg,
+    hasGps: t.hasGps,
+    isActive: t.isActive,
+    activeTrips: _trips((s) => s.truck?.id == t.id),
+  );
+
+  void _managerOnly() {
+    if (_me.role != PartnerRole.manager) _fail(ErrorCode.notAllowed);
+  }
+
+  @override
+  Future<Fleet> fleet() async {
+    await _reach();
+    _managerOnly();
+    return Fleet(
+      trucks: _data.trucks.map(_withTrips).toList(),
+      drivers: [
+        for (final d in _data.drivers)
+          Driver(
+            id: d.id,
+            name: d.name,
+            phone: d.phone,
+            activeTrips: _trips((s) => s.driverId == d.id),
+          ),
+      ],
+    );
+  }
+
+  /// What the camera would read from this package's label. Only the sample
+  /// tools use it: a real driver's app never gets it from the server.
+  String labelOf(String packageCode) {
+    final code = PackageQr.shipmentCodeOf(packageCode);
+    return _data.shipments
+        .firstWhere((s) => s.code == code)
+        .qrOf(int.parse(packageCode.split('-').last))!;
+  }
+
+  // ── Writes ──────────────────────────────────────────────
+
+  @override
+  Future<Truck> saveTruck({
+    required String? id,
+    required String number,
+    required String type,
+    required int axles,
+    required int grossKg,
+    required int unladenKg,
+    required String key,
+  }) => _write(key, 'truck|$id|$number|$type|$axles|$grossKg|$unladenKg', () {
+    _managerOnly();
+    if (number.trim().isEmpty || type.isEmpty || unladenKg <= 0) {
+      _fail(ErrorCode.invalidInput);
+    }
+    if (!axleLimits(type).containsKey(axles) || grossKg <= unladenKg) {
+      _fail(ErrorCode.invalidInput);
+    }
+    final tooMuch = grossWeightProblem(type, axles, grossKg);
+    if (tooMuch != null) _fail(ErrorCode.overWeight, tooMuch);
+    String plain(String n) =>
+        n.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+    final trucks = _data.trucks;
+    if (trucks.any((t) => t.id != id && plain(t.number) == plain(number))) {
+      _fail(ErrorCode.invalidInput, 'This truck number is already registered.');
+    }
+    final index = trucks.indexWhere((t) => t.id == id);
+    if (id != null && index < 0) _fail(ErrorCode.notFound);
+    final old = index < 0 ? null : trucks[index];
+    final truck = Truck(
+      id: id ?? 'sample-truck-${_SampleData._three(trucks.length + 1)}',
+      number: number.trim(),
+      type: type,
+      axles: axles,
+      grossKg: grossKg,
+      unladenKg: unladenKg,
+      capacityKg: grossKg - unladenKg,
+      hasGps: old?.hasGps ?? false,
+      isActive: old?.isActive ?? true,
+    );
+    old == null ? trucks.insert(0, truck) : trucks[index] = truck;
+    return _withTrips(truck);
+  });
+
+  @override
+  Future<Truck> setTruckActive({
+    required String truckId,
+    required bool active,
+    required String key,
+  }) => _write(key, 'active|$truckId|$active', () {
+    _managerOnly();
+    final index = _data.trucks.indexWhere((t) => t.id == truckId);
+    if (index < 0) _fail(ErrorCode.notFound);
+    final t = _withTrips(_data.trucks[index]);
+    if (!active && t.activeTrips > 0) {
+      _fail(ErrorCode.invalidStatus, 'This truck has unfinished shipments.');
+    }
+    return _data.trucks[index] = Truck(
+      id: t.id,
+      number: t.number,
+      type: t.type,
+      axles: t.axles,
+      grossKg: t.grossKg,
+      unladenKg: t.unladenKg,
+      capacityKg: t.capacityKg,
+      hasGps: t.hasGps,
+      isActive: active,
+      activeTrips: t.activeTrips,
+    );
+  });
+
+  @override
+  Future<void> inviteDriver({
+    required String email,
+    required String fullName,
+    required String key,
+  }) => _write(key, 'invite|$email|$fullName', () {
+    _managerOnly();
+    if (!email.contains('@') || fullName.trim().isEmpty) {
+      _fail(ErrorCode.invalidInput);
+    }
+    if (!_data.invited.add(email.trim().toLowerCase())) {
+      _fail(ErrorCode.invalidInput, 'This person is already in your team.');
+    }
+    return true;
+  });
+
+  /// The same refusal as the backend's `check_truck_load`.
+  void _checkLoad(Truck truck, double weightKg, String what) {
+    if (!truck.hasRcWeights) {
+      _fail(ErrorCode.invalidInput, missingRcText(truck));
+    }
+    final reason = overweightReason(truck, weightKg, what: what);
+    if (reason != null) _fail(ErrorCode.overWeight, reason);
+  }
+
+  @override
+  Future<Shipment> assignTruck({
+    required String shipmentId,
+    required String truckId,
+    required String driverId,
+    required String key,
+  }) => _write(key, 'assign|$shipmentId|$truckId|$driverId', () {
+    if (_me.role != PartnerRole.manager) _fail(ErrorCode.notAllowed);
+    final s = _find(shipmentId);
+    if (!s.status.canAssignTruck) _fail(ErrorCode.invalidStatus);
+    final truck = _data.trucks
+        .where((t) => t.id == truckId && t.isActive)
+        .firstOrNull;
+    final driver = _data.drivers.where((d) => d.id == driverId).firstOrNull;
+    if (truck == null || driver == null) _fail(ErrorCode.notFound);
+    _checkLoad(truck, s.weightKg, 'This shipment is');
+    s
+      ..truck = truck
+      ..driver = driver
+      ..log(s.status, s.pickup.city, '${truck.number}, ${driver.name}', _now());
+    return s.toShipment(full: true);
+  });
+
+  @override
+  Future<Shipment> updateStatus({
+    required String shipmentId,
+    required ShipmentStatus status,
+    required String city,
+    required String note,
+    required String key,
+  }) => _write(key, 'status|$shipmentId|${status.id}|$city|$note', () {
+    final s = _find(shipmentId);
+    if (status == ShipmentStatus.delivered) {
+      _fail(ErrorCode.notAllowed, 'Complete the delivery with the code.');
+    }
+    if (!s.status.next.contains(status)) _fail(ErrorCode.invalidStatus);
+    if (!s.status.nextFor(_me.role).contains(status)) {
+      _fail(ErrorCode.notAllowed);
+    }
+    if (status == ShipmentStatus.pickedUp && s.pickedUp.length < s.packages) {
+      _fail(ErrorCode.invalidStatus, 'Scan every package first.');
+    }
+    final truck = s.truck;
+    if (truck != null && s.status.canAssignTruck) {
+      // Part loads may share a truck: together they must stay in its limit.
+      final onIt = _data.shipments
+          .where((o) => o.truck?.id == truck.id && o.status.isOnTruck)
+          .fold<double>(0, (sum, o) => sum + o.weightKg);
+      _checkLoad(
+        truck,
+        onIt + s.weightKg,
+        'With what is already on it, the load is',
+      );
+    }
+    s.log(status, city, note, _now());
+    return s.toShipment(full: true);
+  });
+
+  @override
+  Future<ScanResult> scanPackage({
+    required String qr,
+    required ScanStage stage,
+    required String key,
+  }) => _write(key, 'scan|$qr|${stage.id}', () {
+    final parsed = PackageQr.tryParse(qr);
+    final code = parsed?.packageCode;
+    final s = _data.shipments
+        .where(
+          (s) =>
+              code != null &&
+              s.code == PackageQr.shipmentCodeOf(code) &&
+              _canSee(s),
+        )
+        .firstOrNull;
+    final number = code == null ? 0 : int.parse(code.split('-').last);
+    final label = s?.qrOf(number);
+    if (s == null || label == null) {
+      _fail(ErrorCode.notFound, 'This is not a label for your shipments.');
+    }
+    _findMine(s.id);
+    final (wrong, blockedUntil) = s.wrongTokens[number] ?? (0, null);
+    if (blockedUntil != null && blockedUntil.isAfter(_now())) {
+      final minutes = (blockedUntil.difference(_now()).inSeconds / 60).ceil();
+      _fail(
+        ErrorCode.tooManyAttempts,
+        'Too many wrong codes for this package. Try again in $minutes minutes.',
+      );
+    }
+    if (PackageQr.tryParse(label)!.token != parsed!.token) {
+      if (wrong >= 4) {
+        s.wrongTokens[number] = (0, _now().add(const Duration(minutes: 15)));
+        _fail(
+          ErrorCode.wrongCode,
+          'Wrong code. This package is blocked for 15 minutes.',
+        );
+      }
+      s.wrongTokens[number] = (wrong + 1, null);
+      _fail(ErrorCode.wrongCode, 'Wrong code. ${4 - wrong} tries left.');
+    }
+    s.wrongTokens.remove(number);
+    if (s.status != stage.requiredStatus) _fail(ErrorCode.invalidStatus);
+    final done = stage == ScanStage.pickup ? s.pickedUp : s.delivered;
+    final already = done.containsKey(number);
+    if (!already) done[number] = _now();
+    return ScanResult(
+      packageCode: code!,
+      number: number,
+      scanned: done.length,
+      total: s.packages,
+      alreadyScanned: already,
+    );
+  });
+
+  @override
+  Future<DateTime> requestDeliveryOtp({
+    required String shipmentId,
+    required String key,
+  }) => _write(key, 'otp|$shipmentId', () {
+    final s = _findMine(shipmentId);
+    if (s.status != ShipmentStatus.toReceiver) _fail(ErrorCode.invalidStatus);
+    s.otpAttempts = 0;
+    return s.otpExpiresAt = _now().add(const Duration(minutes: 10));
+  });
+
+  @override
+  Future<String> uploadDeliveryPhoto({
+    required String shipmentId,
+    required Uint8List jpeg,
+    required String key,
+  }) async {
+    await _reach();
+    _findMine(shipmentId);
+    return '$shipmentId/$key.jpg';
+  }
+
+  @override
+  Future<Shipment> completeDelivery({
+    required String shipmentId,
+    required String otp,
+    required String receivedBy,
+    required String remarks,
+    required String photoPath,
+    required String key,
+  }) => _write(
+    key,
+    'complete|$shipmentId|$otp|$receivedBy|$remarks|$photoPath',
+    () {
+      final s = _findMine(shipmentId);
+      if (s.status != ShipmentStatus.toReceiver) {
+        _fail(ErrorCode.invalidStatus);
+      }
+      if (s.delivered.length < s.packages) {
+        _fail(ErrorCode.invalidStatus, 'Scan every package first.');
+      }
+      if (receivedBy.trim().isEmpty || photoPath.isEmpty) {
+        _fail(ErrorCode.invalidInput);
+      }
+      if (s.otpAttempts >= 5) _fail(ErrorCode.tooManyAttempts);
+      final expires = s.otpExpiresAt;
+      if (expires == null || expires.isBefore(_now())) {
+        _fail(ErrorCode.wrongCode, 'The code has expired. Send a new one.');
+      }
+      if (otp != testOtp) {
+        s.otpAttempts++;
+        _fail(ErrorCode.wrongCode);
+      }
+      s
+        ..proof = DeliveryProof(
+          receivedBy: receivedBy,
+          packagesDelivered: s.packages,
+          remarks: remarks,
+        )
+        ..log(
+          ShipmentStatus.delivered,
+          s.receiver.city,
+          'Receiver code verified',
+          _now(),
+        );
+      return s.toShipment(full: true);
+    },
+  );
+}
