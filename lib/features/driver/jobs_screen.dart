@@ -1,0 +1,34 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/models/shipment.dart';
+import '../../core/state/app_scope.dart';
+import '../../shared/widgets/partner_widgets.dart';
+import '../../shared/widgets/shipment_list.dart';
+import 'waiting_scans.dart';
+
+class JobsScreen extends StatelessWidget {
+  const JobsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('My jobs')),
+    body: ShipmentList(
+      groups: const [
+        ShipmentGroup.active,
+        ShipmentGroup.delivered,
+        ShipmentGroup.cancelled,
+      ],
+      searchable: true,
+      initial: ShipmentGroup.active,
+      header: Column(
+        children: [
+          const SampleNotice(),
+          WaitingScans(queue: AppScope.of(context).scans),
+        ],
+      ),
+      todayFirst: true,
+      onOpen: (s) => context.push('/d/shipment/${s.id}'),
+    ),
+  );
+}

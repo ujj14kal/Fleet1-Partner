@@ -1,38 +1,126 @@
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../features/auth/screens/d_login_screen.dart';
-import '../../features/auth/screens/d_onboarding_screen.dart';
-import '../../features/dashboard/screens/d_dashboard_screen.dart';
 
-final appRouter = GoRouter(
-  initialLocation: '/login',
-  redirect: (context, state) {
-    final session = Supabase.instance.client.auth.currentSession;
-    final isLoggingIn = state.uri.path == '/login';
-    final isOnboarding = state.uri.path == '/onboarding';
+import '../../features/auth/set_password_screen.dart';
+import '../../features/auth/sign_in_screen.dart';
+import '../../features/driver/delivery_screen.dart';
+import '../../features/driver/jobs_screen.dart';
+import '../../features/driver/scan_screen.dart';
+import '../../features/profile/profile_screen.dart';
+import '../../features/shipment/shipment_screen.dart';
+import '../../features/transporter/assign_screen.dart';
+import '../../features/transporter/assignments_screen.dart';
+import '../../features/transporter/fleet_screen.dart';
+import '../../features/transporter/home_screen.dart';
+import '../models/account.dart';
+import '../models/shipment.dart';
+import '../state/session.dart';
 
-    if (session == null && !isLoggingIn && !isOnboarding) {
-      return '/login';
-    }
+/// Sends each person to their own screens, and keeps them out of the others.
+/// This is for a clear screen only: the server enforces what each role may do.
+String? redirectFor(SessionStatus status, PartnerRole? role, String path) {
+  switch (status) {
+    case SessionStatus.starting || SessionStatus.startFailed:
+      return path == '/' ? null : '/';
+    case SessionStatus.signedOut:
+      return path.startsWith('/login') ? null : '/login';
+    case SessionStatus.signedIn:
+      final (prefix, home) = role == PartnerRole.driver
+          ? ('/d/', '/d/jobs')
+          : ('/t/', '/t/home');
+      return path.startsWith(prefix) ? null : home;
+  }
+}
 
-    if (session != null && isLoggingIn) {
-      // Assuming user has a profile, check if they finished onboarding.
-      // For now we redirect to dashboard.
-      // Logic for onboarding redirect can be added here if needed.
-      return '/dashboard';
-    }
-
-    return null;
-  },
+GoRouter buildRouter(Session session) => GoRouter(
+  initialLocation: '/',
+  refreshListenable: session,
+  redirect: (_, state) =>
+      redirectFor(session.status, session.account?.role, state.uri.path),
   routes: [
-    GoRoute(path: '/login', builder: (context, state) => const DLoginScreen()),
+    GoRoute(path: '/', builder: (_, _) => const StartScreen()),
     GoRoute(
-      path: '/onboarding',
-      builder: (context, state) => const DOnboardingScreen(),
+      path: '/login',
+      builder: (_, _) => const SignInScreen(),
+      routes: [
+        GoRoute(path: 'password', builder: (_, _) => const SetPasswordScreen()),
+      ],
+    ),
+    _tabs(
+      const [
+        (Icons.home_rounded, 'Home'),
+        (Icons.inventory_2_rounded, 'Assignments'),
+        (Icons.local_shipping_rounded, 'Fleet'),
+        (Icons.person_rounded, 'Profile'),
+      ],
+      [
+        GoRoute(path: '/t/home', builder: (_, _) => const HomeScreen()),
+        GoRoute(
+          path: '/t/assignments',
+          builder: (_, _) => const AssignmentsScreen(),
+        ),
+        GoRoute(path: '/t/fleet', builder: (_, _) => const FleetScreen()),
+        GoRoute(path: '/t/profile', builder: (_, _) => const ProfileScreen()),
+      ],
     ),
     GoRoute(
-      path: '/dashboard',
-      builder: (context, state) => const DDashboardScreen(),
+      path: '/t/shipment/:id',
+      builder: (_, s) => ShipmentScreen(id: s.pathParameters['id']!),
+      routes: [
+        GoRoute(
+          path: 'assign',
+          builder: (_, s) => AssignScreen(shipmentId: s.pathParameters['id']!),
+        ),
+      ],
+    ),
+    _tabs(
+      const [
+        (Icons.assignment_rounded, 'Jobs'),
+        (Icons.person_rounded, 'Profile'),
+      ],
+      [
+        GoRoute(path: '/d/jobs', builder: (_, _) => const JobsScreen()),
+        GoRoute(path: '/d/profile', builder: (_, _) => const ProfileScreen()),
+      ],
+    ),
+    GoRoute(
+      path: '/d/shipment/:id',
+      builder: (_, s) => ShipmentScreen(id: s.pathParameters['id']!),
+      routes: [
+        GoRoute(
+          path: 'scan/:stage',
+          builder: (_, s) => ScanScreen(
+            shipmentId: s.pathParameters['id']!,
+            stage: ScanStage.parse(s.pathParameters['stage']),
+          ),
+        ),
+        GoRoute(
+          path: 'deliver',
+          builder: (_, s) =>
+              DeliveryScreen(shipmentId: s.pathParameters['id']!),
+        ),
+      ],
     ),
   ],
+);
+
+StatefulShellRoute _tabs(
+  List<(IconData, String)> items,
+  List<RouteBase> screens,
+) => StatefulShellRoute.indexedStack(
+  branches: [
+    for (final screen in screens) StatefulShellBranch(routes: [screen]),
+  ],
+  builder: (_, _, shell) => Scaffold(
+    body: shell,
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: shell.currentIndex,
+      onDestinationSelected: (i) =>
+          shell.goBranch(i, initialLocation: i == shell.currentIndex),
+      destinations: [
+        for (final (icon, label) in items)
+          NavigationDestination(icon: Icon(icon), label: label),
+      ],
+    ),
+  ),
 );
