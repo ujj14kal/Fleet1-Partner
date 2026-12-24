@@ -58,6 +58,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _refresh() async {
     final load = ++_load;
+    _app.session.refresh().then((_) {
+      if (mounted) setState(() {});
+    });
     try {
       final (summary, active) = await (
         _app.repository.dashboardSummary(),

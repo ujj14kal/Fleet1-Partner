@@ -103,7 +103,7 @@ class _PartnerAppState extends State<PartnerApp> {
   Widget build(BuildContext context) => AppScope(
     services: widget.services,
     child: MaterialApp.router(
-      title: 'Fleet1 Partner',
+      title: 'Fleet1 Network',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       routerConfig: _router,

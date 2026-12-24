@@ -63,6 +63,25 @@ void main() {
     expect(jsonDecode(requests.single.body), body);
   }
 
+  test('the trip to the pickup is told to the server', () async {
+    answer = (_) =>
+        json({...row, 'pickup_started_at': '2026-01-02T03:04:05+00:00'});
+    final s = await build().updatePickupTrip(
+      shipmentId: 's1',
+      reached: false,
+      key: 'k',
+    );
+    expect(
+      [s.isGoingToPickup, s.isFollowed, s.isAtPickup],
+      [true, true, false],
+    );
+    expectRpc('update_pickup_trip', {
+      'p_shipment_id': 's1',
+      'p_step': 'start',
+      'p_key': 'k',
+    });
+  });
+
   test('list_shipments asks for one page after the cursor', () async {
     answer = (_) => json([row]);
     final page = await build().listShipments(

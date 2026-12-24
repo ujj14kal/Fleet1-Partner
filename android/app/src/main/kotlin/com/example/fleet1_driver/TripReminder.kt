@@ -40,9 +40,9 @@ class TripReminder : BroadcastReceiver() {
         )
         manager.notify(
             NOTIFICATION,
-            builder.setSmallIcon(R.drawable.ic_sharing_location)
+            builder.setSmallIcon(R.drawable.ic_news)
                 .setContentTitle("Your location is not being shared")
-                .setContentText("Open Fleet1 Partner once to continue the trip.")
+                .setContentText("Open Fleet1 Network once to continue the trip.")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

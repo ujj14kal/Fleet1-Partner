@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The side view of a truck of this type, as in the Fleet1 app.
+/// The side view of a truck of this type, as in the Fleet1 Logistics app.
 class TruckPicture extends StatelessWidget {
   final String type;
   final double width;

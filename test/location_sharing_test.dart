@@ -299,7 +299,7 @@ void main() {
       expect(access.asked, 1);
       expect(host.running, isNull);
       expect(find.textContaining('cannot see the truck'), findsOneWidget);
-      expect(find.text('Start trip to receiver'), findsOneWidget);
+      expect(find.text('Start to destination'), findsOneWidget);
     });
 
     testWidgets('location off: starts on the way back from settings', (
@@ -315,6 +315,20 @@ void main() {
       await services.location.resume();
       await t.pumpAndSettle();
       expect(host.running, isNotNull);
+    });
+
+    testWidgets('starts on the way to the pickup, once', (t) async {
+      access.now = null;
+      await repo.signIn(driverEmail, 'x');
+      final s = await repo.updatePickupTrip(
+        shipmentId: smallPickup,
+        reached: false,
+        key: 'go',
+      );
+      await services.session.signIn(driverEmail, 'x');
+      await services.location.start(s);
+      await services.location.saw(s);
+      expect(host.running!.shipments.keys, [smallPickup]);
     });
 
     testWidgets('allowed already: no questions', (t) async {

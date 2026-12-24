@@ -102,7 +102,7 @@ class _InviteDriverScreenState extends State<InviteDriverScreen> {
         const SizedBox(height: 16),
         Notice(
           _app.repository.hasPhoneLogin
-              ? 'With a mobile number the driver signs in to Fleet1 Partner '
+              ? 'With a mobile number the driver signs in to Fleet1 Network '
                     'with a code by SMS. With an email they set a password.'
               : 'The driver gets an email to set up a login. After that, only '
                     'your company can give them shipments.',

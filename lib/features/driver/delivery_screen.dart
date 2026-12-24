@@ -264,7 +264,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
     children: [
       Text(
         _codeExpires == null
-            ? 'The company that booked gets the code in its Fleet1 app and '
+            ? 'The company that booked gets the code in its Fleet1 Logistics app and '
                   'tells it to ${_shipment.receiver.name}. Then ask '
                   '${_shipment.receiver.name} for it.'
             : 'Code sent to the company that booked. Ask '

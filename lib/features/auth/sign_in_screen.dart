@@ -98,7 +98,7 @@ class _SignInScreenState extends State<SignInScreen> {
     return Stack(
       children: [
         LoginPage(
-          lead: 'Fleet1 Partner, for transporters and drivers',
+          lead: 'Fleet1 Network, for transporters and drivers',
           form: Shake(
             tries: _tries,
             child: AutofillGroup(

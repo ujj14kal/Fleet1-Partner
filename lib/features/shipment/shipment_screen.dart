@@ -27,7 +27,7 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
   late final _app = AppScope.of(context);
   late final PartnerRole _role = _app.session.account!.role;
   late Shipment? _shipment = _app.shipments[widget.id];
-  final _pickup = SendAction();
+  final _pickup = SendAction(), _step = SendAction();
   TruckPosition? _position;
   Object? _error;
   int _loads = 0;
@@ -46,6 +46,7 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
     _app.scans.removeListener(_onQueue);
     _app.resumed.removeListener(_load);
     _pickup.dispose();
+    _step.dispose();
     super.dispose();
   }
 
@@ -70,7 +71,7 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
         _shipment = s;
         _error = null;
       });
-      final position = s.status.isOnTruck
+      final position = s.isFollowed
           ? await _app.repository.truckPosition(s.id)
           : null;
       if (mounted && load == _loads) setState(() => _position = position);
@@ -111,6 +112,53 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
     if (result == null || !mounted) return;
     _use(result);
     await shareLocation(context, result);
+  }
+
+  /// Tells everyone that the truck sets off, then opens the road to the pickup.
+  Future<void> _goToPickup(Shipment s) async {
+    final result = await _pickupTrip(s, reached: false);
+    if (result == null || !mounted) return;
+    if (!await shareLocation(context, result) || !mounted) return;
+    await navigateTo(context, s.pickup);
+  }
+
+  Future<Shipment?> _pickupTrip(Shipment s, {required bool reached}) async {
+    final result = await attempt(
+      context,
+      () => _step.run(
+        '${s.id}|$reached',
+        (key) => _app.repository.updatePickupTrip(
+          shipmentId: s.id,
+          reached: reached,
+          key: key,
+        ),
+      ),
+      onStale: _load,
+    );
+    if (result != null && mounted) _use(result);
+    return result;
+  }
+
+  /// The goods are loaded: starts the trip and opens the road to the receiver.
+  Future<void> _goToDestination(Shipment s) async {
+    final result = await attempt(
+      context,
+      () => _step.run(
+        '${s.id}|destination',
+        (key) => _app.repository.updateStatus(
+          shipmentId: s.id,
+          status: ShipmentStatus.toReceiver,
+          city: s.pickup.city,
+          note: '',
+          key: key,
+        ),
+      ),
+      onStale: _load,
+    );
+    if (result == null || !mounted) return;
+    _use(result);
+    if (!await shareLocation(context, result) || !mounted) return;
+    await navigateTo(context, s.receiver);
   }
 
   Future<void> _changeStatus(Shipment s, ShipmentStatus to) async {
@@ -190,7 +238,7 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
         ],
       ),
       gap,
-      if (s.status.isOnTruck) ...[
+      if (s.isFollowed) ...[
         _role == PartnerRole.driver && _app.location.available
             ? LocationCard(shipment: s)
             : _gps(),
@@ -308,6 +356,25 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
   ];
 
   List<Widget> _driverActions(Shipment s) => switch (s.status) {
+    ShipmentStatus.assigned when !_isAtPickup(s) => [
+      s.pickupStartedAt == null
+          ? _stepButton('Go to pickup', () => _goToPickup(s))
+          : _stepButton(
+              'I have reached the pickup',
+              () => _pickupTrip(s, reached: true),
+            ),
+      s.pickupStartedAt == null
+          ? F1Button(
+              'I am already at the pickup',
+              kind: F1ButtonKind.ghost,
+              onPressed: () => _pickupTrip(s, reached: true),
+            )
+          : F1Button(
+              'Open the map to the pickup',
+              kind: F1ButtonKind.ghost,
+              onPressed: () => navigateTo(context, s.pickup),
+            ),
+    ],
     ShipmentStatus.assigned => _scanThen(
       s,
       ScanStage.pickup,
@@ -320,13 +387,41 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
         ),
       ),
     ),
-    ShipmentStatus.toReceiver => _scanThen(
-      s,
-      ScanStage.delivery,
-      F1Button.go('Complete delivery', onPressed: () => _go('deliver')),
-    ),
+    ShipmentStatus.pickedUp => [
+      _stepButton(
+        stepLabel(ShipmentStatus.toReceiver),
+        () => _goToDestination(s),
+      ),
+      F1Button(
+        stepLabel(ShipmentStatus.toTransporter),
+        kind: F1ButtonKind.ghost,
+        onPressed: () => _changeStatus(s, ShipmentStatus.toTransporter),
+      ),
+    ],
+    ShipmentStatus.toReceiver => [
+      ..._scanThen(
+        s,
+        ScanStage.delivery,
+        F1Button.go('Complete delivery', onPressed: () => _go('deliver')),
+      ),
+      if (s.deliveredCount == 0)
+        F1Button(
+          'Open the map to the destination',
+          kind: F1ButtonKind.ghost,
+          onPressed: () => navigateTo(context, s.receiver),
+        ),
+    ],
     _ => _statusButtons(s),
   };
+
+  bool _isAtPickup(Shipment s) =>
+      s.isAtPickup || _app.scans.waitingFor(s.id, ScanStage.pickup).isNotEmpty;
+
+  Widget _stepButton(String label, VoidCallback onPressed) => ListenableBuilder(
+    listenable: _step,
+    builder: (_, _) =>
+        F1Button(label, loading: _step.sending, onPressed: onPressed),
+  );
 
   /// Scanning first; the next step appears once the server has every scan.
   List<Widget> _scanThen(Shipment s, ScanStage stage, Widget next) {

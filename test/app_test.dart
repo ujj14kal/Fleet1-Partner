@@ -237,9 +237,31 @@ void main() {
     expect(find.text('Login number saved.'), findsOneWidget);
   });
 
+  testWidgets('a manager changes the company name, never to nothing', (
+    t,
+  ) async {
+    await start(t, 'Try as transporter manager');
+    await t.tap(find.text('Profile'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Change company name');
+    await t.enterText(field('Company name'), ' ');
+    await tapOn(t, button('Save'));
+    expect(find.text('Enter the name of your company.'), findsOneWidget);
+    await t.enterText(field('Company name'), 'New Carrier');
+    await tapOn(t, button('Save'));
+    expect(find.text('New Carrier'), findsOneWidget);
+  });
+
   testWidgets('driver scans at pickup and confirms it', (t) async {
     await start(t, 'Try as driver');
     await tapRoute(t, 'Gurugram', 'Jaipur');
+    // The road to the pickup first, then the packages.
+    expect(find.textContaining('Scan packages'), findsNothing);
+    await tapText(t, 'Go to pickup');
+    expect(find.text('Going to pickup'), findsWidgets);
+    expect((await repo.getShipment(smallPickup)).isFollowed, isTrue);
+    await tapText(t, 'I have reached the pickup');
+    expect(find.text('At pickup'), findsWidgets);
     await tapText(t, 'Scan packages at pickup (0 of 3)');
     expect(find.text('0 of 3'), findsOneWidget);
 
@@ -266,16 +288,22 @@ void main() {
     await tapText(t, 'Scan all 2');
     await tapText(t, 'Continue');
     await tapText(t, 'Confirm pickup');
-    expect(find.text('Start trip to receiver'), findsOneWidget);
     expect(
       (await repo.getShipment(smallPickup)).status,
       ShipmentStatus.pickedUp,
     );
+    await tapText(t, 'Start to destination');
+    expect(
+      (await repo.getShipment(smallPickup)).status,
+      ShipmentStatus.toReceiver,
+    );
+    expect(find.text('Open the map to the destination'), findsOneWidget);
   });
 
   testWidgets('offline scans are shown as waiting and block pickup', (t) async {
     await start(t, 'Try as driver');
     await tapRoute(t, 'Gurugram', 'Jaipur');
+    await tapText(t, 'I am already at the pickup');
     await tapText(t, 'Scan packages at pickup (0 of 3)');
     repo.offline = true;
     await tapText(t, 'Scan all 3');

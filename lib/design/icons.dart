@@ -117,7 +117,7 @@ class F1Icon extends StatelessWidget {
   }
 }
 
-/// Mark and "FLEET1 PARTNER". White on navy grounds, navy on light ones.
+/// Mark and "FLEET1 NETWORK". White on navy grounds, navy on light ones.
 class F1Logo extends StatelessWidget {
   const F1Logo({super.key, this.height = 28, this.onNavy = true});
   final double height;
@@ -129,22 +129,22 @@ class F1Logo extends StatelessWidget {
         ? ('#ffffff', '#1f2f58')
         : ('#1f2f58', '#ffffff');
     return SvgPicture.string(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4277 620">'
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4570 620">'
       '<rect width="620" height="620" rx="62" fill="$main"/>'
       '<path d="M187 161H434V467H326V270H187Z" fill="$inner"/>'
       '<path d="M758 169H986V230H839V291H969V355H839V456H758ZM1026 169H1107V391H1247V456H1026ZM1278 169H1507V230H1359V279H1488V341H1359V391H1510V456H1278ZM1557 169H1786V230H1638V279H1767V341H1638V391H1789V456H1557ZM1809 169H2069V230H1980V456H1899V230H1809ZM2090 169H2227V456H2146V230H2090Z" fill="$main"/>'
       '<g fill="$main" fill-rule="evenodd">'
-      '<path transform="translate(2412 169)" d="M0 0H130A97 97 0 0 1 130 194H81V287H0ZM81 61V133H126A36 36 0 0 0 126 61Z"/>'
-      '<path transform="translate(2620 169)" d="M107 0H193L300 287H215L198 235H102L85 287H0ZM150 84L121 175H179Z"/>'
-      '<path transform="translate(2934 169)" d="M0 0H130A97 97 0 0 1 177 182L240 287H147L98 194H81V287H0ZM81 61V133H126A36 36 0 0 0 126 61Z"/>'
-      '<path transform="translate(3182 169)" d="M0 0H260V61H171V287H90V61H0Z"/>'
-      '<path transform="translate(3470 169)" d="M0 0H74L184 148V0H265V287H191L81 139V287H0Z"/>'
-      '<path transform="translate(3773 169)" d="M0 0H229V61H81V110H210V172H81V226H232V287H0Z"/>'
-      '<path transform="translate(4039 169)" d="M0 0H130A97 97 0 0 1 177 182L240 287H147L98 194H81V287H0ZM81 61V133H126A36 36 0 0 0 126 61Z"/>'
+      '<path transform="translate(2412 169)" d="M0 0H74L184 148V0H265V287H191L81 139V287H0Z"/>'
+      '<path transform="translate(2715 169)" d="M0 0H229V61H81V110H210V172H81V226H232V287H0Z"/>'
+      '<path transform="translate(2977 169)" d="M0 0H260V61H171V287H90V61H0Z"/>'
+      '<path transform="translate(3261 169)" d="M0 0H88L133 183L176 0H253L296 183L341 0H429L345 287H252L214.5 140L177 287H84Z"/>'
+      '<path transform="translate(3696 169)" d="M0 143.5A148 147 0 1 1 296 143.5A148 147 0 1 1 0 143.5ZM84 143.5A64 82 0 1 0 212 143.5A64 82 0 1 0 84 143.5Z"/>'
+      '<path transform="translate(4028 169)" d="M0 0H130A97 97 0 0 1 177 182L240 287H147L98 194H81V287H0ZM81 61V133H126A36 36 0 0 0 126 61Z"/>'
+      '<path transform="translate(4292 169)" d="M0 0H81V112L174 0H272L160 129L278 287H180L104 188L81 214V287H0Z"/>'
       '</g></svg>',
       height: height,
-      width: height * 4277 / 620,
-      semanticsLabel: 'FLEET1 Partner',
+      width: height * 4570 / 620,
+      semanticsLabel: 'FLEET1 Network',
     );
   }
 }

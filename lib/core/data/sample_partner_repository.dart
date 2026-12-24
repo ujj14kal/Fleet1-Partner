@@ -149,6 +149,22 @@ class SamplePartnerRepository implements PartnerRepository {
   }
 
   @override
+  Future<void> renameCompany({required String name, required String key}) =>
+      _write(key, 'rename|$name', () {
+        final me = _me;
+        if (me.role != PartnerRole.manager) _fail(ErrorCode.notAllowed);
+        if (name.trim().isEmpty) _fail(ErrorCode.invalidInput);
+        _account = Account(
+          userId: me.userId,
+          name: me.name,
+          phone: me.phone,
+          organisationName: name.trim(),
+          role: me.role,
+        );
+        return true;
+      });
+
+  @override
   Future<void> signOut() async => _account = null;
   @override
   Future<void> savePushPhone(String token) async {}
@@ -238,7 +254,7 @@ class SamplePartnerRepository implements PartnerRepository {
     await _reach();
     final s = _find(shipmentId);
     final age = s.gpsAge;
-    if (!s.status.isOnTruck) _fail(ErrorCode.invalidStatus);
+    if (!s.toShipment().isFollowed) _fail(ErrorCode.invalidStatus);
     if (age == null) return null;
     return TruckPosition(
       recordedAt: _now().subtract(age),
@@ -249,7 +265,9 @@ class SamplePartnerRepository implements PartnerRepository {
   @override
   Future<String> startLocationSharing(String shipmentId) async {
     await _reach();
-    if (!_findMine(shipmentId).status.isOnTruck) _fail(ErrorCode.invalidStatus);
+    if (!_findMine(shipmentId).toShipment().isFollowed) {
+      _fail(ErrorCode.invalidStatus);
+    }
     return 'sample-trip-${++_shares}';
   }
 
@@ -458,6 +476,8 @@ class SamplePartnerRepository implements PartnerRepository {
     s
       ..truck = truck
       ..driver = driver
+      ..pickupStartedAt = null
+      ..reachedPickupAt = null
       ..log(s.status, s.pickup.city, '${truck.number}, ${driver.name}', _now());
     return s.toShipment(full: true);
   });
@@ -494,6 +514,30 @@ class SamplePartnerRepository implements PartnerRepository {
       );
     }
     s.log(status, city, note, _now());
+    return s.toShipment(full: true);
+  });
+
+  @override
+  Future<Shipment> updatePickupTrip({
+    required String shipmentId,
+    required bool reached,
+    required String key,
+  }) => _write(key, 'pickup trip|$shipmentId|$reached', () {
+    final s = _findMine(shipmentId);
+    if (s.status != ShipmentStatus.assigned) _fail(ErrorCode.invalidStatus);
+    if (reached ? s.reachedPickupAt == null : s.pickupStartedAt == null) {
+      s
+        ..pickupStartedAt ??= _now()
+        ..reachedPickupAt = reached ? _now() : null
+        ..log(
+          s.status,
+          reached ? s.pickup.city : '',
+          reached
+              ? 'Truck reached the pickup'
+              : 'Truck is on the way to the pickup',
+          _now(),
+        );
+    }
     return s.toShipment(full: true);
   });
 

@@ -76,7 +76,7 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
               padding: const EdgeInsets.all(24),
               child: Text(
                 error.errorCode == MobileScannerErrorCode.permissionDenied
-                    ? 'Allow the camera for Fleet1 Partner in your phone '
+                    ? 'Allow the camera for Fleet1 Network in your phone '
                           'settings, or type what is printed on the label below.'
                     : 'The camera is not available here. Type what is '
                           'printed on the label below.',

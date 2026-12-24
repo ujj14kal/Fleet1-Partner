@@ -10,7 +10,7 @@ import '../../shared/widgets/partner_widgets.dart';
 /// Why, what and until when, in plain words. Google Play also wants this shown
 /// before the phone's own question.
 const _why =
-    'Fleet1 Partner uses your location to show the customer where the truck is '
+    'Fleet1 Network uses your location to show the customer where the truck is '
     'on the map.\n\n'
     'It starts now and stops by itself after delivery. It also works when the '
     'app is closed or the screen is off. A notification stays on while your '
@@ -18,27 +18,33 @@ const _why =
 
 /// Starts sharing for [s], asking for whatever is missing. A refusal never
 /// stops the trip: the shipment then shows a card to turn it on later.
-Future<void> shareLocation(BuildContext context, Shipment s) async {
+/// False when the phone's settings were opened instead.
+Future<bool> shareLocation(BuildContext context, Shipment s) async {
   final location = AppScope.of(context).location;
-  if (!location.available || !s.status.isOnTruck) return;
-  if (location.isOnFor(s.id) && location.problem == null) return;
+  if (!location.available || !s.isFollowed) return true;
+  if (location.isOnFor(s.id) && location.problem == null) return true;
   try {
     var problem = await location.access.check();
     if (problem == AccessProblem.notAllowed) {
-      if (!context.mounted || !await _explain(context, problem!)) return;
+      if (!context.mounted || !await _explain(context, problem!)) return true;
       problem = await location.access.request();
       // The person just said no. The red card stays for a change of mind.
-      if (problem == AccessProblem.notAllowed) return;
+      if (problem == AccessProblem.notAllowed) return true;
     }
-    if (problem == null) return await location.start(s);
+    if (problem == null) {
+      await location.start(s);
+      return true;
+    }
     // Only the settings can solve it. Sharing starts on the way back.
-    if (!context.mounted || !await _explain(context, problem)) return;
+    if (!context.mounted || !await _explain(context, problem)) return true;
     location.startAfterSettings(s);
     await location.access.openSettings(problem);
+    return false;
   } on PartnerException catch (e) {
     if (context.mounted) {
       showMessage(context, 'Location is not shared yet. ${e.message}');
     }
+    return true;
   }
 }
 
@@ -64,7 +70,7 @@ Future<bool> _explain(BuildContext context, AccessProblem problem) => confirm(
   action: problem == AccessProblem.notAllowed ? 'Continue' : 'Open settings',
 );
 
-/// How the sharing for one shipment is going. Shown while it is on the truck.
+/// How the sharing for one shipment is going. Shown while the truck is at work for it.
 class LocationCard extends StatelessWidget {
   final Shipment shipment;
   const LocationCard({super.key, required this.shipment});

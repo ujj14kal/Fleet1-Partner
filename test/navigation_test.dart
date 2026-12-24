@@ -30,12 +30,16 @@ void main() {
       'api': '1',
       'destination': 'Plot 1, Delhi',
       'destination_place_id': 'ChIJ_pickup-01',
+      'travelmode': 'driving',
+      'dir_action': 'navigate',
     });
     expect(shipment.receiver.details, 'Gate 2');
     // Older bookings have only the address.
     expect(directionsTo(shipment.receiver).queryParameters, {
       'api': '1',
       'destination': 'Shop 9, Pune',
+      'travelmode': 'driving',
+      'dir_action': 'navigate',
     });
   });
 }

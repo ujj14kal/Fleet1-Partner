@@ -22,7 +22,15 @@ Future<void> writeToSupport(BuildContext context) => _open(
   'No email app was found. Write to $supportEmail.',
 );
 
-/// Opens the phone's own maps app at the address.
+/// Google Play wants it inside the app too.
+Future<void> openPrivacyPolicy(BuildContext context) => _open(
+  context,
+  Uri.https('www.fleet1.in', '/privacy.html'),
+  'Could not open a browser on this phone.',
+);
+
+/// Starts Google Maps from where the phone is now. It follows the road that is
+/// really taken, and finds a new way after a wrong turn.
 Future<void> navigateTo(BuildContext context, Place place) =>
     _open(context, directionsTo(place), 'Could not open a maps app.');
 
@@ -31,6 +39,8 @@ Uri directionsTo(Place place) => Uri.https('www.google.com', '/maps/dir/', {
   'api': '1',
   'destination': place.fullAddress,
   'destination_place_id': ?place.placeId,
+  'travelmode': 'driving',
+  'dir_action': 'navigate',
 });
 
 /// Opens the government document the weight limits come from.

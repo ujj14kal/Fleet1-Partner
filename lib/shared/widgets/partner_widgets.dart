@@ -262,6 +262,14 @@ class SampleNotice extends StatelessWidget {
     : switch (s.status) {
         // Still at the hub, now with this transporter.
         ShipmentStatus.handedOver => (F1Status.atHub, 'Handed over'),
+        ShipmentStatus.assigned when s.isAtPickup => (
+          F1Status.assigned,
+          'At pickup',
+        ),
+        ShipmentStatus.assigned when s.isGoingToPickup => (
+          F1Status.assigned,
+          'Going to pickup',
+        ),
         _ => (F1Status.of(s.status.id), F1Status.of(s.status.id).label),
       };
 

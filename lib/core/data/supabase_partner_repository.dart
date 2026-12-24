@@ -219,6 +219,10 @@ class SupabasePartnerRepository implements PartnerRepository {
   Future<void> signOut() => _guard(_forgetLogin);
 
   @override
+  Future<void> renameCompany({required String name, required String key}) =>
+      _rpc('rename_company', {'p_name': name, 'p_key': key});
+
+  @override
   Future<void> savePushPhone(String token) =>
       _rpc('save_push_phone', {'p_token': token});
   @override
@@ -423,6 +427,21 @@ class SupabasePartnerRepository implements PartnerRepository {
         'p_status': status.id,
         'p_note': note.isEmpty ? null : note,
         'p_city': city.isEmpty ? null : city,
+        'p_key': key,
+      }),
+    ),
+  );
+
+  @override
+  Future<Shipment> updatePickupTrip({
+    required String shipmentId,
+    required bool reached,
+    required String key,
+  }) async => Shipment.fromJson(
+    _map(
+      await _rpc('update_pickup_trip', {
+        'p_shipment_id': shipmentId,
+        'p_step': reached ? 'reached' : 'start',
         'p_key': key,
       }),
     ),

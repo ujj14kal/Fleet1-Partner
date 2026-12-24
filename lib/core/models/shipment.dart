@@ -147,6 +147,9 @@ class Shipment {
   final Place pickup, receiver;
   final DateTime? pickupDate;
   final DateTime createdAt;
+
+  /// When the driver set off to the pickup, and when they got there.
+  final DateTime? pickupStartedAt, reachedPickupAt;
   final String? truckId, truckNumber, driverId, driverName, driverPhone;
 
   // Only filled by get_shipment.
@@ -166,6 +169,8 @@ class Shipment {
     required this.createdAt,
     this.weightKg,
     this.pickupDate,
+    this.pickupStartedAt,
+    this.reachedPickupAt,
     this.truckId,
     this.truckNumber,
     this.driverId,
@@ -214,6 +219,8 @@ class Shipment {
       ),
       pickupDate: DateTime.tryParse(s('pickup_date')),
       createdAt: DateTime.parse(j['created_at'] as String),
+      pickupStartedAt: DateTime.tryParse(s('pickup_started_at')),
+      reachedPickupAt: DateTime.tryParse(s('reached_pickup_at')),
       truckId: j['truck_id'] as String?,
       truckNumber: j['truck_number'] as String?,
       driverId: j['driver_id'] as String?,
@@ -231,6 +238,16 @@ class Shipment {
 
   bool get needsTruck =>
       status.canAssignTruck && (truckId == null || driverId == null);
+
+  /// Driving to the pickup, or waiting there with an empty truck.
+  bool get isGoingToPickup =>
+      status == ShipmentStatus.assigned && pickupStartedAt != null;
+
+  /// The truck is at work for this shipment, so its place may be shared.
+  bool get isFollowed => status.isOnTruck || isGoingToPickup;
+
+  /// Scanning proves it too: older versions of the app had no such step.
+  bool get isAtPickup => reachedPickupAt != null || pickedUpCount > 0;
 
   String get route => '${pickup.city} → ${receiver.city}';
 

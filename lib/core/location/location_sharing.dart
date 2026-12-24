@@ -11,7 +11,7 @@ import 'location_host.dart';
 import 'location_share.dart';
 import 'trip_tracker.dart';
 
-/// Shares the driver's location from pickup to delivery. Screens ask it to
+/// Shares the driver's location from the way to the pickup until delivery. Screens ask it to
 /// start; it stops by itself.
 class LocationSharing extends ChangeNotifier {
   final PartnerRepository _repository;
@@ -120,7 +120,7 @@ class LocationSharing extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Starts for a shipment that is on the truck. The location must be allowed
+  /// Starts for a shipment that is on the truck, or that it is driving to. The location must be allowed
   /// already. Throws [PartnerException] when the server cannot be reached or
   /// refuses.
   Future<void> start(Shipment s) => _inTurn(() => _start(s));
@@ -163,7 +163,7 @@ class LocationSharing extends ChangeNotifier {
   Future<void> _saw(Shipment s) async {
     final share = _share;
     if (share == null || !share.shipments.containsKey(s.id)) return;
-    if (s.status.isOnTruck && s.driverId == share.userId) return;
+    if (s.isFollowed && s.driverId == share.userId) return;
     final left = {...share.shipments}..remove(s.id);
     if (left.isEmpty) return _stop();
     _share = share.copyWith(shipments: left);

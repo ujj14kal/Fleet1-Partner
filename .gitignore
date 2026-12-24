@@ -47,3 +47,10 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# The store version: its names, keys and upload key
+/login-store.json
+/maps-store.json
+/android/key.properties
+*.jks
+*.keystore

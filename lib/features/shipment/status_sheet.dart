@@ -10,7 +10,7 @@ import '../../shared/widgets/partner_widgets.dart';
 /// The button text for moving a shipment to [to].
 String stepLabel(ShipmentStatus to) => switch (to) {
   ShipmentStatus.pickedUp => 'Confirm pickup',
-  ShipmentStatus.toReceiver => 'Start trip to receiver',
+  ShipmentStatus.toReceiver => 'Start to destination',
   ShipmentStatus.toTransporter => 'Send through a hub',
   ShipmentStatus.atHub => 'Arrived at hub',
   _ => to.label,

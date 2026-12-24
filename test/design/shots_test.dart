@@ -20,14 +20,19 @@ import '../helpers.dart';
 /// Pictures go to `build/shots`. `@600` scrolls down 600 first.
 const shots = String.fromEnvironment('SHOTS');
 
+/// The part that shows in the Play Store pictures: `--dart-define=STORE=true`.
+const store = bool.fromEnvironment('STORE');
+
 void main() {
   for (final shot in shots.split(',').where((s) => s.isNotEmpty)) {
     testWidgets('picture of $shot', (tester) async {
       SharedPreferences.setMockInitialValues({});
       ScanScreen.cameraEnabled = false;
       tester.view
-        ..physicalSize = const Size(390, 844) * 2
-        ..devicePixelRatio = 2
+        ..physicalSize = store
+            ? const Size(1170, 1665)
+            : const Size(390, 844) * 2
+        ..devicePixelRatio = store ? 3 : 2
         // Room for the status bar, as on a phone.
         ..padding = const FakeViewPadding(top: 94)
         ..viewPadding = const FakeViewPadding(top: 94);
@@ -83,7 +88,7 @@ void main() {
       await tester.runAsync(() async {
         final box =
             edge.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final image = await box.toImage(pixelRatio: 2);
+        final image = await box.toImage(pixelRatio: store ? 3 : 2);
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
         final name = shot.replaceAll(RegExp('[^a-zA-Z0-9]+'), '_');
         final file = File('build/shots/$name.png')..createSync(recursive: true);

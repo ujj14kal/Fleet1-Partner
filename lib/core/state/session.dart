@@ -43,6 +43,28 @@ class Session extends ChangeNotifier {
     }
   }
 
+  /// Names may have been changed by FLEET1 or on another phone. Nothing on the
+  /// screen is lost, and without network the old names stay.
+  Future<void> refresh() async {
+    final before = account;
+    if (before == null) return;
+    final Account? now;
+    try {
+      now = await _repository.currentAccount();
+    } on PartnerException {
+      return;
+    }
+    if (now == null || account != before || now.userId != before.userId) return;
+    if (now.role != before.role) return _use(now);
+    if (now.name == before.name &&
+        now.phone == before.phone &&
+        now.organisationName == before.organisationName) {
+      return;
+    }
+    account = now;
+    notifyListeners();
+  }
+
   Future<void> signIn(String email, String password) async =>
       _use(await _repository.signIn(email, password));
 

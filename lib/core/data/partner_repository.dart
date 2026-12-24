@@ -64,6 +64,9 @@ abstract interface class PartnerRepository {
   Future<String> startLocationSharing(String shipmentId);
   Future<void> stopLocationSharing();
 
+  /// A new name for the manager's company. FLEET1 and customers see it too.
+  Future<void> renameCompany({required String name, required String key});
+
   /// The manager's own trucks and drivers.
   Future<Fleet> fleet();
 
@@ -115,6 +118,13 @@ abstract interface class PartnerRepository {
     required ShipmentStatus status,
     required String city,
     required String note,
+    required String key,
+  });
+
+  /// The driver sets off to the pickup, or has [reached] it.
+  Future<Shipment> updatePickupTrip({
+    required String shipmentId,
+    required bool reached,
     required String key,
   });
   Future<ScanResult> scanPackage({

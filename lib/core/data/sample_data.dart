@@ -14,7 +14,7 @@ class _SampleShipment {
   final Map<int, DateTime> pickedUp = {}, delivered = {};
   final List<StatusUpdate> history = [];
   DeliveryProof? proof;
-  DateTime? otpExpiresAt;
+  DateTime? pickupStartedAt, reachedPickupAt, otpExpiresAt;
   int otpAttempts = 0;
 
   /// Wrong label codes per package number, and until when it is blocked.
@@ -76,6 +76,8 @@ class _SampleShipment {
     receiver: receiver,
     pickupDate: pickupDate,
     createdAt: createdAt,
+    pickupStartedAt: pickupStartedAt,
+    reachedPickupAt: reachedPickupAt,
     truckId: truck?.id,
     truckNumber: truck?.number,
     driverId: driver?.id,
