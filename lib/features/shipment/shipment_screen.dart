@@ -12,6 +12,7 @@ import '../../design/design.dart';
 import '../../shared/actions.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../driver/location_card.dart';
+import '../support/support_screens.dart' show askAboutShipment;
 import 'status_sheet.dart';
 
 /// One shipment, for both roles. Only the actions at the bottom differ.
@@ -301,6 +302,22 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
           ],
         ),
       ],
+      const SizedBox(height: 12),
+      F1Panel(
+        padding: EdgeInsets.zero,
+        zones: [
+          F1Row(
+            title: 'Get help with this shipment',
+            sub: 'FLEET1 answers in this app',
+            onTap: () => askAboutShipment(
+              context,
+              _role == PartnerRole.driver ? '/d' : '/t',
+              s.id,
+              s.code,
+            ),
+          ),
+        ],
+      ),
     ];
   }
 

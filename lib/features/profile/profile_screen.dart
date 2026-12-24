@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:go_router/go_router.dart';
+
 import '../../core/data/partner_exception.dart';
 import '../../core/models/account.dart';
 import '../../core/state/app_scope.dart';
@@ -115,8 +117,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         color: F1Colors.ink2,
                       ),
                       title: 'Help and support',
-                      sub: supportEmail,
-                      onTap: () => writeToSupport(context),
+                      sub: 'Ask FLEET1, and read the answers',
+                      onTap: () => context.push(
+                        account.isDriver ? '/d/support' : '/t/support',
+                      ),
                     ),
                     F1Row(
                       title: 'Privacy policy',

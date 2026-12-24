@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../../features/support/support.dart';
 import '../config/app_config.dart';
 import '../models/account.dart';
 import '../models/fleet.dart';
@@ -28,6 +29,9 @@ class SamplePartnerRepository implements PartnerRepository {
   final _SampleData _data;
   final Map<String, (String, Object)> _answers = {};
   Account? _account;
+
+  @override
+  late final SampleSupport support = SampleSupport(reach: _reach);
 
   /// Pretends the phone has no network.
   bool offline = false;

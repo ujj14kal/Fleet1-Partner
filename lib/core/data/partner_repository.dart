@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 
+import '../../features/support/support.dart';
 import '../models/account.dart';
 import '../models/fleet.dart';
 import '../models/package.dart';
@@ -19,6 +20,9 @@ class Cursor {
 ///
 /// Every write takes an idempotency `key`; pass the same key when retrying.
 abstract interface class PartnerRepository {
+  /// Questions to FLEET1 and the answers.
+  SupportDesk get support;
+
   /// The signed-in person, or null.
   Future<Account?> currentAccount();
   Future<Account> signIn(String email, String password);

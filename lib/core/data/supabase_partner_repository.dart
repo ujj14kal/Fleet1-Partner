@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/support/support.dart';
 import '../auth/google_login.dart';
 import '../auth/number_proof.dart';
 import '../auth/phone_login.dart';
@@ -32,6 +33,9 @@ class SupabasePartnerRepository implements PartnerRepository {
        _proof = proof ?? FirebaseNumberProof();
 
   final NumberProof _proof;
+
+  @override
+  late final SupportDesk support = ServerSupport(_rpc);
 
   static const _photoBucket = 'delivery-proofs';
 

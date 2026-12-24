@@ -11,6 +11,8 @@ void main() {
     expect(newsPage(PartnerRole.driver, null), isNull);
     expect(newsPage(PartnerRole.driver, '/m/billing'), isNull);
     expect(newsPage(null, '/shipment/1'), isNull);
+    expect(newsPage(PartnerRole.driver, '/support/1'), '/d/support/1');
+    expect(newsPage(PartnerRole.manager, '/support/1'), '/t/support/1');
   });
 
   test('navigation goes to the exact Google place when it is known', () {

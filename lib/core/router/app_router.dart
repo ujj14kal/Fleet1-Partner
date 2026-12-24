@@ -9,13 +9,17 @@ import '../../features/driver/jobs_screen.dart';
 import '../../features/driver/scan_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/shipment/shipment_screen.dart';
+import '../../features/support/support_screens.dart';
 import '../../features/transporter/assign_screen.dart';
 import '../../features/transporter/assignments_screen.dart';
 import '../../features/transporter/fleet_screen.dart';
 import '../../features/transporter/home_screen.dart';
+import '../data/partner_exception.dart';
 import '../models/account.dart';
 import '../models/shipment.dart';
+import '../state/app_scope.dart';
 import '../state/session.dart';
+import '../utils/idempotency.dart';
 
 /// Sends each person to their own screens, and keeps them out of the others.
 /// This is for a clear screen only: the server enforces what each role may do.
@@ -33,11 +37,24 @@ String? redirectFor(SessionStatus status, PartnerRole? role, String path) {
   }
 }
 
-/// The server names a shipment's page without the role: `/shipment/<id>`.
+/// The server names a page without the role: `/shipment/<id>`, `/support/<id>`.
 String? newsPage(PartnerRole? role, String? route) =>
-    role == null || route == null || !route.startsWith('/shipment/')
+    role == null ||
+        route == null ||
+        !route.startsWith(RegExp('/(shipment|support)/'))
     ? null
     : '${role == PartnerRole.driver ? '/d' : '/t'}$route';
+
+List<GoRoute> _help(String home) => supportRoutes(home, (context) {
+  final app = AppScope.of(context);
+  return SupportKit(
+    desk: app.repository.support,
+    home: home,
+    newKey: newKey,
+    errorText: messageOf,
+    fresh: app.resumed,
+  );
+});
 
 GoRouter buildRouter(Session session) => GoRouter(
   initialLocation: '/',
@@ -82,6 +99,8 @@ GoRouter buildRouter(Session session) => GoRouter(
         ),
       ],
     ),
+    ..._help('/t'),
+    ..._help('/d'),
     _tabs(
       const [(F1Icons.shipments, 'Jobs'), (F1Icons.profile, 'Profile')],
       [
