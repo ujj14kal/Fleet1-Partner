@@ -77,6 +77,12 @@ enum ScanStage {
 
 class Place {
   final String name, phone, address, city, state, pincode;
+
+  /// Google's ID of the place. Older bookings have none.
+  final String? placeId;
+
+  /// Gate, landmark or anything else the customer wants the driver to know.
+  final String? details;
   const Place({
     required this.name,
     required this.phone,
@@ -84,6 +90,8 @@ class Place {
     required this.city,
     required this.state,
     required this.pincode,
+    this.placeId,
+    this.details,
   });
 
   String get fullAddress => [
@@ -137,7 +145,6 @@ class Shipment {
   final int packages;
   final double? weightKg;
   final Place pickup, receiver;
-  final String? instructions;
   final DateTime? pickupDate;
   final DateTime createdAt;
   final String? truckId, truckNumber, driverId, driverName, driverPhone;
@@ -158,7 +165,6 @@ class Shipment {
     required this.receiver,
     required this.createdAt,
     this.weightKg,
-    this.instructions,
     this.pickupDate,
     this.truckId,
     this.truckNumber,
@@ -193,6 +199,8 @@ class Shipment {
         city: s('pickup_city'),
         state: s('pickup_state'),
         pincode: s('pickup_pincode'),
+        placeId: j['pickup_place_id'] as String?,
+        details: j['pickup_instructions'] as String?,
       ),
       receiver: Place(
         name: s('receiver_name'),
@@ -201,8 +209,9 @@ class Shipment {
         city: s('receiver_city'),
         state: s('receiver_state'),
         pincode: s('receiver_pincode'),
+        placeId: j['receiver_place_id'] as String?,
+        details: j['receiver_instructions'] as String?,
       ),
-      instructions: j['pickup_instructions'] as String?,
       pickupDate: DateTime.tryParse(s('pickup_date')),
       createdAt: DateTime.parse(j['created_at'] as String),
       truckId: j['truck_id'] as String?,

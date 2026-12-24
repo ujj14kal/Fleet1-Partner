@@ -9,8 +9,8 @@ class AssignmentsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Assignments')),
     body: ShipmentList(
+      title: 'Assigned',
       groups: const [
         ShipmentGroup.active,
         ShipmentGroup.delivered,
@@ -18,7 +18,6 @@ class AssignmentsScreen extends StatelessWidget {
         ShipmentGroup.all,
       ],
       initial: ShipmentGroup.active,
-      searchable: true,
       onOpen: (s) => context.push('/t/shipment/${s.id}'),
     ),
   );

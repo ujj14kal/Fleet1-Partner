@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/data/partner_exception.dart';
 import '../core/models/weight_limits.dart';
 import '../core/models/shipment.dart';
+import '../design/design.dart';
 import 'widgets/partner_widgets.dart';
 
 Future<void> callPhone(BuildContext context, String phone) => _open(
@@ -21,16 +22,16 @@ Future<void> writeToSupport(BuildContext context) => _open(
   'No email app was found. Write to $supportEmail.',
 );
 
-/// Opens the phone's own maps app at the address. FLEET1 does not read or share
-/// the phone's location.
-Future<void> navigateTo(BuildContext context, Place place) => _open(
-  context,
-  Uri.https('www.google.com', '/maps/dir/', {
-    'api': '1',
-    'destination': place.fullAddress,
-  }),
-  'Could not open a maps app.',
-);
+/// Opens the phone's own maps app at the address.
+Future<void> navigateTo(BuildContext context, Place place) =>
+    _open(context, directionsTo(place), 'Could not open a maps app.');
+
+/// Google goes to the exact place when its ID is known, else to the address.
+Uri directionsTo(Place place) => Uri.https('www.google.com', '/maps/dir/', {
+  'api': '1',
+  'destination': place.fullAddress,
+  'destination_place_id': ?place.placeId,
+});
 
 /// Opens the government document the weight limits come from.
 Future<void> openWeightRule(BuildContext context) =>
@@ -40,23 +41,20 @@ const weightRuleLabel = 'See the official government rule';
 
 /// Says why a truck is refused, with the link to the rule.
 Future<void> showOverweight(BuildContext context, String reason) =>
-    showDialog<void>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Too heavy for this truck'),
-        content: SingleChildScrollView(
-          child: Notice(
+    showF1Sheet<void>(
+      Navigator.of(context, rootNavigator: true).context,
+      title: 'Too heavy for this truck',
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          Notice(
             reason,
             kind: NoticeKind.error,
             actionLabel: weightRuleLabel,
             onAction: () => openWeightRule(context),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d),
-            child: const Text('OK'),
-          ),
+          F1Button('OK', onPressed: () => Navigator.pop(sheet)),
         ],
       ),
     );

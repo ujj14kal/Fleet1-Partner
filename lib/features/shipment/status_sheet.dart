@@ -4,7 +4,7 @@ import '../../core/data/partner_exception.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
-import '../../core/theme/inter.dart';
+import '../../design/design.dart';
 import '../../shared/widgets/partner_widgets.dart';
 
 /// The button text for moving a shipment to [to].
@@ -22,11 +22,9 @@ Future<Shipment?> showStatusSheet(
   BuildContext context,
   Shipment shipment,
   ShipmentStatus to,
-) => showModalBottomSheet<Shipment>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+) => showF1Sheet<Shipment>(
+  Navigator.of(context, rootNavigator: true).context,
+  title: stepLabel(to),
   builder: (_) => _StatusSheet(shipment: shipment, to: to),
 );
 
@@ -80,51 +78,29 @@ class _StatusSheetState extends State<_StatusSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      0,
-      20,
-      20 + MediaQuery.viewInsetsOf(context).bottom,
-    ),
-    child: SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            stepLabel(widget.to),
-            style: inter(fontSize: 19, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _city,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'City now'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _note,
-            maxLength: 300,
-            maxLines: 2,
-            minLines: 1,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Note (optional)'),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 4),
-            Notice(_error!, kind: NoticeKind.error),
-          ],
-          const SizedBox(height: 16),
-          ListenableBuilder(
-            listenable: _send,
-            builder: (_, _) => PrimaryButton(
-              label: 'Save',
-              loading: _send.sending,
-              onPressed: _submit,
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 16,
+    children: [
+      F1Field(
+        label: 'City now',
+        controller: _city,
+        textCapitalization: TextCapitalization.words,
       ),
-    ),
+      F1Field(
+        label: 'Note (optional)',
+        controller: _note,
+        maxLength: 300,
+        maxLines: 2,
+        minLines: 1,
+        textCapitalization: TextCapitalization.sentences,
+      ),
+      if (_error != null) Notice(_error!, kind: NoticeKind.error),
+      ListenableBuilder(
+        listenable: _send,
+        builder: (_, _) =>
+            F1Button('Save', loading: _send.sending, onPressed: _submit),
+      ),
+    ],
   );
 }

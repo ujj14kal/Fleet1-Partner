@@ -2,16 +2,22 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../auth/google_login.dart';
+import '../auth/number_proof.dart';
+import '../auth/phone_login.dart';
 import '../config/app_config.dart';
+import '../config/login_config.dart';
 import '../models/account.dart';
 import '../models/fleet.dart';
 import '../models/package.dart';
 import '../models/shipment.dart';
 import 'partner_exception.dart';
 import 'partner_repository.dart';
+import 'with_retries.dart';
 
 /// Calls the RPCs of Fleet-1/docs/ARCHITECTURE.md and nothing else. Switched off
 /// until `USE_SAMPLE_DATA=false`.
@@ -21,17 +27,28 @@ class SupabasePartnerRepository implements PartnerRepository {
   SupabasePartnerRepository(
     this._client, {
     this.timeout = AppConfig.networkTimeout,
-  });
+    NumberProof? proof,
+  }) : hasPhoneLogin = proof != null || LoginConfig.hasPhone,
+       _proof = proof ?? FirebaseNumberProof();
+
+  final NumberProof _proof;
 
   static const _photoBucket = 'delivery-proofs';
 
-  /// Runs [call] with the 15 s limit and turns every failure into a
-  /// [PartnerException].
-  Future<T> _guard<T>(Future<T> Function() call) async {
+  /// Runs [call] with the 15 s limit (or [limit]) and turns every failure into a
+  /// [PartnerException]. Only a [repeatable] call is tried again.
+  Future<T> _guard<T>(
+    Future<T> Function() call, {
+    bool repeatable = false,
+    Duration? limit,
+  }) async {
+    Future<T> once() => call().timeout(limit ?? timeout);
     try {
-      return await call().timeout(timeout);
+      return await (repeatable ? withRetries(once) : once());
     } on PartnerException {
       rethrow;
+    } on LoginProblem catch (e) {
+      throw PartnerException(ErrorCode.notAllowed, e.message);
     } on TimeoutException {
       throw const PartnerException(ErrorCode.network);
     } on SocketException {
@@ -45,6 +62,7 @@ class SupabasePartnerRepository implements PartnerRepository {
         'invalid_credentials' => 'Incorrect email or password.',
         'otp_expired' =>
           'This code is wrong or has expired. Ask for a new one.',
+        'signup_disabled' => noGoogleLogin,
         'same_password' => 'Choose a password you have not used before.',
         'over_email_send_rate_limit' || 'over_request_rate_limit' =>
           'Too many tries. Please wait a few minutes.',
@@ -70,8 +88,15 @@ class SupabasePartnerRepository implements PartnerRepository {
     );
   }
 
-  Future<dynamic> _rpc(String name, [Map<String, dynamic>? params]) =>
-      _guard(() async => await _client.rpc(name, params: params));
+  Future<dynamic> _rpc(String name, [Map<String, dynamic>? params]) => _guard(
+    () async => await _client.rpc(name, params: params),
+    // Reading, and actions with a request key, which the server does only once.
+    // Scans are repeated by the scan queue.
+    repeatable:
+        name != 'scan_package' &&
+        (name.startsWith(RegExp('list_|get_|dashboard_')) ||
+            (params?.containsKey('p_key') ?? false)),
+  );
 
   static Map<String, dynamic> _map(dynamic data) =>
       Map<String, dynamic>.from((data is List ? data.first : data) as Map);
@@ -98,6 +123,53 @@ class SupabasePartnerRepository implements PartnerRepository {
     );
     return _enter(res.user!);
   });
+
+  // Google may ask the person something in between, so these may take longer.
+  static const _askingTime = Duration(minutes: 5);
+
+  @override
+  final bool hasPhoneLogin;
+  @override
+  bool get hasGoogleLogin => LoginConfig.hasGoogle;
+
+  late final _phone = PhoneLogin(
+    (body) => _guard(
+      () async => _map(
+        (await _client.functions.invoke('phone_login', body: body)).data,
+      ),
+    ),
+    _proof,
+  );
+
+  @override
+  ValueListenable<String?> get readCode => _phone.read;
+
+  @override
+  Future<void> sendPhoneCode(String number) =>
+      _guard(() => _phone.send(number), limit: _askingTime);
+
+  @override
+  Future<Account> signInWithPhone(String code) => _guard(() async {
+    final hash = await _phone.open(code);
+    final res = await _client.auth.verifyOTP(
+      type: OtpType.magiclink,
+      tokenHash: hash,
+    );
+    await _phone.done();
+    return _enter(res.user!);
+  }, limit: timeout * 3);
+
+  @override
+  Future<Account?> signInWithGoogle() => _guard(() async {
+    final google = await chooseGoogleAccount();
+    if (google == null) return null;
+    final res = await _client.auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: google.idToken,
+      nonce: google.nonce,
+    );
+    return _enter(res.user!);
+  }, limit: _askingTime);
 
   /// A login that is not a transporter's or driver's is signed out again.
   Future<Account> _enter(User user) async {
@@ -145,6 +217,13 @@ class SupabasePartnerRepository implements PartnerRepository {
 
   @override
   Future<void> signOut() => _guard(_forgetLogin);
+
+  @override
+  Future<void> savePushPhone(String token) =>
+      _rpc('save_push_phone', {'p_token': token});
+  @override
+  Future<void> forgetPushPhone(String token) =>
+      _rpc('forget_push_phone', {'p_token': token});
 
   /// This phone only: the person may be signed in on another one too.
   Future<void> _forgetLogin() =>
@@ -217,6 +296,16 @@ class SupabasePartnerRepository implements PartnerRepository {
   }
 
   @override
+  Future<String> startLocationSharing(String shipmentId) async =>
+      _map(
+            await _rpc('start_location_sharing', {'p_shipment_id': shipmentId}),
+          )['token']
+          as String;
+
+  @override
+  Future<void> stopLocationSharing() => _rpc('stop_location_sharing');
+
+  @override
   Future<Fleet> fleet() async {
     final data = _map(await _rpc('list_fleet'));
     return Fleet(
@@ -268,6 +357,7 @@ class SupabasePartnerRepository implements PartnerRepository {
   @override
   Future<void> inviteDriver({
     required String email,
+    String phone = '',
     required String fullName,
     required String key,
   }) => _guard(
@@ -275,12 +365,32 @@ class SupabasePartnerRepository implements PartnerRepository {
       'invite_member',
       body: {
         'email': email,
+        if (phone.isNotEmpty) 'phone': phone,
         'full_name': fullName,
         'role': 'driver',
         'key': key,
       },
     ),
   );
+
+  @override
+  Future<DriverLogin> driverLogin(String driverId) async {
+    for (final m in _list(await _rpc('list_members'), (m) => m)) {
+      if (m['user_id'] == driverId) return DriverLogin.fromJson(m);
+    }
+    throw const PartnerException(ErrorCode.notFound);
+  }
+
+  @override
+  Future<void> setDriverPhone({
+    required String driverId,
+    required String? phone,
+    required String key,
+  }) => _rpc('set_member_phone', {
+    'p_user_id': driverId,
+    'p_phone': phone,
+    'p_key': key,
+  });
 
   @override
   Future<Shipment> assignTruck({

@@ -4,15 +4,16 @@ import '../../core/data/partner_repository.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/paged_list.dart';
+import '../../design/design.dart';
 import 'paged_list_view.dart';
 import 'partner_widgets.dart';
 
 /// Shipments the signed-in person may see, by group, one page at a time. The
 /// server decides which ones those are.
 class ShipmentList extends StatefulWidget {
+  final String title;
   final List<ShipmentGroup> groups;
   final ShipmentGroup initial;
-  final bool searchable;
   final Widget? header;
   final void Function(Shipment) onOpen;
 
@@ -21,10 +22,10 @@ class ShipmentList extends StatefulWidget {
 
   const ShipmentList({
     super.key,
+    required this.title,
     required this.groups,
     required this.initial,
     required this.onOpen,
-    this.searchable = false,
     this.header,
     this.todayFirst = false,
   });
@@ -74,14 +75,16 @@ class _ShipmentListState extends State<ShipmentList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        F1Header.bar(
+          title: widget.title,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
             children: [
-              if (widget.searchable) ...[
-                SearchField(
-                  hint: 'Search code, city or truck',
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: F1Space.gutter),
+                child: SearchField(
+                  hint: 'Code, city or number plate',
                   onChanged: (text) {
                     // The server searches from 3 characters.
                     final search = text.length < 3 ? '' : text;
@@ -90,22 +93,18 @@ class _ShipmentListState extends State<ShipmentList> {
                     _list.restart();
                   },
                 ),
-                const SizedBox(height: 8),
-              ],
-              Wrap(
-                spacing: 8,
-                children: [
+              ),
+              F1Chips<ShipmentGroup>(
+                chips: [
                   for (final g in widget.groups)
-                    ChoiceChip(
-                      label: Text(g.label),
-                      selected: g == _group,
-                      onSelected: (_) {
-                        if (g == _group) return;
-                        setState(() => _group = g);
-                        _list.restart();
-                      },
-                    ),
+                    (value: g, label: g.label, count: null),
                 ],
+                selected: _group,
+                onSelected: (g) {
+                  if (g == _group) return;
+                  setState(() => _group = g);
+                  _list.restart();
+                },
               ),
             ],
           ),
@@ -115,10 +114,13 @@ class _ShipmentListState extends State<ShipmentList> {
             key: ValueKey(_group),
             list: _list,
             header: widget.header,
-            emptyIcon: Icons.inbox_rounded,
+            emptyIcon: F1Icons.shipments,
             emptyTitle: _search.isEmpty
                 ? 'Nothing here yet'
                 : 'No shipment matches "$_search"',
+            emptyText: _search.isEmpty
+                ? 'Shipments show here as soon as there are some.'
+                : 'Try the code, a city or the number plate.',
             arrange: !grouped
                 ? null
                 : (all) => [

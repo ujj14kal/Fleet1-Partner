@@ -7,9 +7,13 @@ import 'core/config/supabase_config.dart';
 import 'core/data/partner_repository.dart';
 import 'core/data/sample_partner_repository.dart';
 import 'core/data/supabase_partner_repository.dart';
+import 'core/location/location_host.dart';
+import 'core/push/phone_messages.dart';
 import 'core/router/app_router.dart';
 import 'core/state/app_scope.dart';
+import 'core/state/session.dart';
 import 'core/theme/app_theme.dart';
+import 'shared/widgets/partner_widgets.dart' show showMessage;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,7 +29,15 @@ Future<void> main() async {
     );
     repository = SupabasePartnerRepository(Supabase.instance.client);
   }
-  runApp(PartnerApp(services: AppServices(repository)));
+  runApp(
+    PartnerApp(
+      services: AppServices(
+        repository,
+        locationHost: phoneLocationHost(),
+        messages: AppConfig.useSampleData ? null : FirebaseMessages.orNull(),
+      ),
+    ),
+  );
 }
 
 class PartnerApp extends StatefulWidget {
@@ -44,20 +56,45 @@ class _PartnerAppState extends State<PartnerApp> {
   late final _lifecycle = AppLifecycleListener(
     onResume: () {
       widget.services.scans.flush();
+      widget.services.location.resume();
       widget.services.resumed.value++;
+      _startPush();
     },
   );
+
+  void _startPush() {
+    if (widget.services.session.status != SessionStatus.signedIn) return;
+    // After the first page, so that a tapped notification opens above it.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => widget.services.push.start(),
+    );
+  }
+
+  void _onNews(PhoneNews news, bool tapped) {
+    widget.services.resumed.value++;
+    if (tapped) {
+      final page = newsPage(widget.services.session.account?.role, news.route);
+      if (page != null) _router.push(page);
+    } else if (_router.routerDelegate.navigatorKey.currentContext
+        case final context?) {
+      showMessage(context, '${news.title}. ${news.body}');
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _lifecycle;
-    widget.services.session.restore();
+    widget.services.onNews = _onNews;
+    widget.services.session
+      ..addListener(_startPush)
+      ..restore();
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    widget.services.session.removeListener(_startPush);
     _router.dispose();
     super.dispose();
   }
@@ -66,7 +103,7 @@ class _PartnerAppState extends State<PartnerApp> {
   Widget build(BuildContext context) => AppScope(
     services: widget.services,
     child: MaterialApp.router(
-      title: 'FLEET1 Partner',
+      title: 'Fleet1 Partner',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       routerConfig: _router,

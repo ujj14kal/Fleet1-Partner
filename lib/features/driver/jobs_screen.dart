@@ -5,6 +5,7 @@ import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../../shared/widgets/shipment_list.dart';
+import 'location_card.dart';
 import 'waiting_scans.dart';
 
 class JobsScreen extends StatelessWidget {
@@ -12,19 +13,19 @@ class JobsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My jobs')),
     body: ShipmentList(
+      title: 'My jobs',
       groups: const [
         ShipmentGroup.active,
         ShipmentGroup.delivered,
         ShipmentGroup.cancelled,
       ],
-      searchable: true,
       initial: ShipmentGroup.active,
       header: Column(
         children: [
           const SampleNotice(),
           WaitingScans(queue: AppScope.of(context).scans),
+          const LocationProblemNotice(),
         ],
       ),
       todayFirst: true,

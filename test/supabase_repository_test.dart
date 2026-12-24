@@ -79,6 +79,16 @@ void main() {
     });
   });
 
+  test('start and stop location sharing', () async {
+    answer = (_) => json({'token': 'abc'});
+    expect(await build().startLocationSharing('s1'), 'abc');
+    expectRpc('start_location_sharing', {'p_shipment_id': 's1'});
+    requests.clear();
+    answer = (_) => json(null);
+    await build().stopLocationSharing();
+    expect(requests.single.url.path, endsWith('/rpc/stop_location_sharing'));
+  });
+
   test('assign_truck', () async {
     await build().assignTruck(
       shipmentId: 's1',
@@ -297,6 +307,39 @@ void main() {
     );
   });
 
+  test("a driver's login number", () async {
+    answer = (_) => json([
+      {
+        'user_id': 'd1',
+        'email': '',
+        'login_phone': '+919876543210',
+        'login_phone_rests': true,
+      },
+    ]);
+    final login = await build().driverLogin('d1');
+    expect(
+      (login.phone, login.phoneRests, login.email),
+      ('9876543210', true, ''),
+    );
+    expect(requests.single.url.path, '/rest/v1/rpc/list_members');
+    requests.clear();
+    answer = (_) => json({'user_id': 'd1'});
+    final repo = build();
+    await repo.setDriverPhone(driverId: 'd1', phone: '9876500000', key: 'k');
+    expectRpc('set_member_phone', {
+      'p_user_id': 'd1',
+      'p_phone': '9876500000',
+      'p_key': 'k',
+    });
+    await repo.inviteDriver(
+      email: '',
+      phone: '9876543210',
+      fullName: 'D',
+      key: 'k',
+    );
+    expect(jsonDecode(requests.last.body), containsPair('phone', '9876543210'));
+  });
+
   test('reads the contract error codes', () async {
     answer = (_) => json({
       'message': 'WRONG_CODE',
@@ -311,6 +354,47 @@ void main() {
             .having((e) => e.message, 'message', 'Two attempts left'),
       ),
     );
+  });
+
+  test('a busy server is asked again, with the same key', () async {
+    final repo = build();
+    http.Response busy() =>
+        json({'code': 'PGRST003', 'message': 'Timed out acquiring'}, 504);
+    Future<void> assign() => repo.assignTruck(
+      shipmentId: 's1',
+      truckId: 't1',
+      driverId: 'd1',
+      key: 'key-1',
+    );
+    Future<int> tries(Future<void> Function() call) async {
+      requests.clear();
+      await expectLater(call(), throwsA(isA<PartnerException>()));
+      return requests.length;
+    }
+
+    var calls = 0;
+    answer = (_) => ++calls < 3 ? busy() : json(row);
+    await assign();
+    expect(requests.map((r) => (jsonDecode(r.body) as Map)['p_key']), [
+      'key-1',
+      'key-1',
+      'key-1',
+    ]);
+
+    // It gives up in the end.
+    answer = (_) => busy();
+    expect(await tries(assign), 3);
+    // No key, or a scan, which waits in the scan queue.
+    expect(await tries(repo.stopLocationSharing), 1);
+    expect(
+      await tries(
+        () => repo.scanPackage(qr: 'q', stage: ScanStage.pickup, key: 'k'),
+      ),
+      1,
+    );
+    // A refusal is final.
+    answer = (_) => json({'code': 'P0001', 'message': 'NOT_ALLOWED'}, 400);
+    expect(await tries(assign), 1);
   });
 
   test('gives up after the time limit and allows a retry', () async {

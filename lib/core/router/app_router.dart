@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../design/design.dart';
 import '../../features/auth/set_password_screen.dart';
 import '../../features/auth/sign_in_screen.dart';
 import '../../features/driver/delivery_screen.dart';
@@ -32,6 +33,12 @@ String? redirectFor(SessionStatus status, PartnerRole? role, String path) {
   }
 }
 
+/// The server names a shipment's page without the role: `/shipment/<id>`.
+String? newsPage(PartnerRole? role, String? route) =>
+    role == null || route == null || !route.startsWith('/shipment/')
+    ? null
+    : '${role == PartnerRole.driver ? '/d' : '/t'}$route';
+
 GoRouter buildRouter(Session session) => GoRouter(
   initialLocation: '/',
   refreshListenable: session,
@@ -48,10 +55,11 @@ GoRouter buildRouter(Session session) => GoRouter(
     ),
     _tabs(
       const [
-        (Icons.home_rounded, 'Home'),
-        (Icons.inventory_2_rounded, 'Assignments'),
-        (Icons.local_shipping_rounded, 'Fleet'),
-        (Icons.person_rounded, 'Profile'),
+        (F1Icons.home, 'Home'),
+        (F1Icons.shipments, 'Assigned'),
+        (F1Icons.driver, 'Drivers'),
+        (F1Icons.fullTruck, 'Fleet'),
+        (F1Icons.profile, 'Profile'),
       ],
       [
         GoRoute(path: '/t/home', builder: (_, _) => const HomeScreen()),
@@ -59,6 +67,7 @@ GoRouter buildRouter(Session session) => GoRouter(
           path: '/t/assignments',
           builder: (_, _) => const AssignmentsScreen(),
         ),
+        GoRoute(path: '/t/drivers', builder: (_, _) => const DriversScreen()),
         GoRoute(path: '/t/fleet', builder: (_, _) => const FleetScreen()),
         GoRoute(path: '/t/profile', builder: (_, _) => const ProfileScreen()),
       ],
@@ -74,10 +83,7 @@ GoRouter buildRouter(Session session) => GoRouter(
       ],
     ),
     _tabs(
-      const [
-        (Icons.assignment_rounded, 'Jobs'),
-        (Icons.person_rounded, 'Profile'),
-      ],
+      const [(F1Icons.shipments, 'Jobs'), (F1Icons.profile, 'Profile')],
       [
         GoRoute(path: '/d/jobs', builder: (_, _) => const JobsScreen()),
         GoRoute(path: '/d/profile', builder: (_, _) => const ProfileScreen()),
@@ -105,7 +111,7 @@ GoRouter buildRouter(Session session) => GoRouter(
 );
 
 StatefulShellRoute _tabs(
-  List<(IconData, String)> items,
+  List<(F1Icons, String)> items,
   List<RouteBase> screens,
 ) => StatefulShellRoute.indexedStack(
   branches: [
@@ -113,14 +119,13 @@ StatefulShellRoute _tabs(
   ],
   builder: (_, _, shell) => Scaffold(
     body: shell,
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: shell.currentIndex,
-      onDestinationSelected: (i) =>
-          shell.goBranch(i, initialLocation: i == shell.currentIndex),
-      destinations: [
+    bottomNavigationBar: F1TabBar(
+      index: shell.currentIndex,
+      tabs: [
         for (final (icon, label) in items)
-          NavigationDestination(icon: Icon(icon), label: label),
+          (icon: icon, label: label, isAction: false),
       ],
+      onTap: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
     ),
   ),
 );

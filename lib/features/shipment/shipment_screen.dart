@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/data/partner_exception.dart';
 import '../../core/models/account.dart';
 import '../../core/models/fleet.dart';
 import '../../core/models/shipment.dart';
+import '../../core/models/weight_limits.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
-import '../../core/theme/inter.dart';
+import '../../design/design.dart';
 import '../../shared/actions.dart';
 import '../../shared/widgets/partner_widgets.dart';
+import '../driver/location_card.dart';
 import 'status_sheet.dart';
 
 /// One shipment, for both roles. Only the actions at the bottom differ.
@@ -107,42 +108,46 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
       ),
       onStale: _load,
     );
-    if (result != null && mounted) _use(result);
+    if (result == null || !mounted) return;
+    _use(result);
+    await shareLocation(context, result);
   }
 
   Future<void> _changeStatus(Shipment s, ShipmentStatus to) async {
     final result = await showStatusSheet(context, s, to);
     if (!mounted) return;
-    result == null ? await _load() : _use(result);
+    if (result == null) return _load();
+    _use(result);
+    if (_role == PartnerRole.driver) await shareLocation(context, result);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = _shipment;
-    return Scaffold(
-      appBar: AppBar(title: Text(s?.code ?? 'Shipment')),
+    return PartnerPage(
+      title: 'Shipment details',
+      bottom: s == null ? null : _actionBar(s),
       body: s == null
           ? _error == null
-                ? const Center(child: CircularProgressIndicator())
-                : CenterMessage(
-                    icon: Icons.cloud_off_rounded,
-                    title: 'Could not load',
-                    text: messageOf(_error!),
-                    onRetry: _load,
+                ? const SingleChildScrollView(
+                    padding: EdgeInsets.all(F1Space.gutter),
+                    child: LoadingCards(heights: [220, 140, 140]),
                   )
+                : LoadFailed(_error!, onRetry: _load)
           : RefreshIndicator(
+              color: F1Colors.navy,
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
                 children: _sections(s),
               ),
             ),
-      bottomNavigationBar: s == null ? null : _actionBar(s),
     );
   }
 
   List<Widget> _sections(Shipment s) {
-    const gap = SizedBox(height: 20);
+    const gap = SizedBox(height: 12);
+    final (road, _) = badgeOf(s);
     return [
       if (_error != null) ...[
         Notice(
@@ -153,151 +158,109 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
         ),
         gap,
       ],
-      Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          Text(
-            s.route,
-            style: inter(fontSize: 20, fontWeight: FontWeight.w800),
+      F1Panel(
+        padding: EdgeInsets.zero,
+        zones: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(child: Text(s.code, style: F1Text.name)),
+                    F1AtMost(share: .5, child: ShipmentBadge(s)),
+                  ],
+                ),
+                F1Steps(road, width: null, height: 6),
+              ],
+            ),
           ),
-          StatusBadge.of(s),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: _Path(from: s.pickup.city, to: s.receiver.city),
+          ),
+          F1Specs([
+            ('Goods', s.goods),
+            ('Packages', '${s.packages}'),
+            if (s.weightKg != null) ('Weight', kg(s.weightKg!)),
+          ]),
         ],
       ),
       gap,
-      if (s.status.isOnTruck) ...[_gps(), gap],
+      if (s.status.isOnTruck) ...[
+        _role == PartnerRole.driver && _app.location.available
+            ? LocationCard(shipment: s)
+            : _gps(),
+        gap,
+      ],
       if (s.status == ShipmentStatus.atHub) ...[
         const Notice(
           'At the hub. FLEET1 operations will choose the next transporter.',
         ),
         gap,
       ],
-      const SectionLabel('Pickup'),
-      _PlaceCard(place: s.pickup, note: s.instructions),
-      gap,
-      const SectionLabel('Delivery'),
+      if (s.needsTruck)
+        const Notice('No truck or driver chosen yet.', kind: NoticeKind.warning)
+      else
+        _TruckCard(shipment: s, callable: _role == PartnerRole.manager),
+      const SizedBox(height: 8),
+      const F1ListHead('Pickup'),
+      _PlaceCard(place: s.pickup),
+      const SizedBox(height: 8),
+      const F1ListHead('Delivery'),
       _PlaceCard(place: s.receiver),
-      gap,
-      const SectionLabel('Goods'),
-      AppCard(
-        child: Column(
-          children: [
-            InfoRow('Goods', s.goods),
-            InfoRow('Packages', '${s.packages} × ${s.packaging}'),
-            if (s.weightKg != null)
-              InfoRow('Total weight', '${s.weightKg!.round()} kg'),
-            if (s.pickupDate != null)
-              InfoRow('Pickup date', formatDate(s.pickupDate!)),
-            InfoRow('Scanned at pickup', '${s.pickedUpCount} of ${s.packages}'),
-            InfoRow(
-              'Scanned at delivery',
-              '${s.deliveredCount} of ${s.packages}',
-            ),
-          ],
-        ),
-      ),
-      gap,
-      const SectionLabel('Truck and driver'),
-      s.needsTruck
-          ? const Notice(
-              'No truck or driver chosen yet.',
-              kind: NoticeKind.warning,
-            )
-          : AppCard(
-              child: Column(
-                children: [
-                  InfoRow('Truck', s.truckNumber ?? 'Not chosen'),
-                  InfoRow('Driver', s.driverName ?? 'Chosen'),
-                  if (_role == PartnerRole.manager && s.driverPhone != null)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.call_rounded, size: 18),
-                        label: const Text('Call driver'),
-                        onPressed: () => callPhone(context, s.driverPhone!),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+      const SizedBox(height: 8),
+      const F1ListHead('Packages'),
+      Facts([
+        ('Packing', '${s.packages} × ${s.packaging}'),
+        if (s.pickupDate != null) ('Pickup date', formatDate(s.pickupDate!)),
+        ('Scanned at pickup', '${s.pickedUpCount} of ${s.packages}'),
+        ('Scanned at delivery', '${s.deliveredCount} of ${s.packages}'),
+      ]),
       if (s.proof != null) ...[
-        gap,
-        const SectionLabel('Delivery proof'),
-        AppCard(
-          child: Column(
-            children: [
-              InfoRow('Received by', s.proof!.receivedBy),
-              InfoRow('Packages delivered', '${s.proof!.packagesDelivered}'),
-              if (s.proof!.remarks?.isNotEmpty == true)
-                InfoRow('Remarks', s.proof!.remarks!),
-            ],
-          ),
-        ),
+        const SizedBox(height: 8),
+        const F1ListHead('Delivery proof'),
+        Facts([
+          ('Received by', s.proof!.receivedBy),
+          ('Packages delivered', '${s.proof!.packagesDelivered}'),
+          if (s.proof!.remarks?.isNotEmpty == true)
+            ('Remarks', s.proof!.remarks!),
+        ]),
       ],
       if (s.history.isNotEmpty) ...[
-        gap,
-        const SectionLabel('History'),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final h in s.history.reversed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 7),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Icon(
-                          Icons.circle,
-                          size: 10,
-                          color: statusColor(h.status),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              h.status.label,
-                              style: inter(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              [
-                                formatDateTime(h.at),
-                                if (h.city?.isNotEmpty == true) h.city!,
-                                if (h.note?.isNotEmpty == true) h.note!,
-                              ].join(' · '),
-                              style: inter(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+        const SizedBox(height: 8),
+        const F1ListHead('Track history'),
+        F1Panel(
+          zones: [
+            F1Timeline([
+              for (final (i, h) in s.history.indexed)
+                (
+                  time: formatTime(h.at),
+                  date: formatDay(h.at),
+                  title: h.status.label,
+                  body: [
+                    if (h.city?.isNotEmpty == true) h.city!,
+                    if (h.note?.isNotEmpty == true) h.note!,
+                  ].join(' · ').nullIfEmpty,
+                  when: i == s.history.length - 1 && !s.status.isClosed
+                      ? F1When.now
+                      : F1When.done,
                 ),
-            ],
-          ),
+            ]),
+          ],
         ),
       ],
     ];
   }
 
-  /// The truck's own GPS device, reported by the server.
+  /// The truck's GPS device, or the driver's phone, as the server heard it.
   Widget _gps() {
     final p = _position;
     if (p == null) {
-      return const Notice('Truck GPS: no report from the device yet.');
+      return const Notice('Truck location: no report yet.');
     }
     final age = DateTime.now().difference(p.recordedAt);
     final ago = age.inMinutes < 1
@@ -307,11 +270,11 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
         : '${age.inHours} h ago';
     return age.inMinutes >= 30
         ? Notice(
-            'Truck GPS device is quiet. Last report $ago.',
+            'Truck location is quiet. Last report $ago.',
             kind: NoticeKind.warning,
           )
         : Notice(
-            'Truck GPS is reporting. Last report $ago.',
+            'Truck location is reporting. Last report $ago.',
             kind: NoticeKind.success,
           );
   }
@@ -321,35 +284,24 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
         ? _driverActions(s)
         : _managerActions(s);
     if (buttons.isEmpty) return null;
-    return Material(
-      color: AppColors.white,
-      child: SafeArea(
-        minimum: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, b) in buttons.indexed) ...[
-              if (i > 0) const SizedBox(height: 10),
-              b,
-            ],
-          ],
-        ),
+    return F1ActionBar(
+      action: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: buttons,
       ),
     );
   }
 
   List<Widget> _managerActions(Shipment s) => [
     if (s.needsTruck)
-      PrimaryButton(
-        label: 'Choose truck and driver',
-        icon: Icons.local_shipping_rounded,
-        onPressed: () => _go('assign'),
-      )
+      F1Button.go('Choose truck and driver', onPressed: () => _go('assign'))
     else if (s.status.canAssignTruck)
-      OutlinedButton(
+      F1Button(
+        'Change truck or driver',
+        kind: F1ButtonKind.ghost,
         onPressed: () => _go('assign'),
-        child: const Text('Change truck or driver'),
       ),
     // The server refuses to move goods that have no truck and driver.
     if (!s.needsTruck) ..._statusButtons(s),
@@ -361,9 +313,8 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
       ScanStage.pickup,
       ListenableBuilder(
         listenable: _pickup,
-        builder: (_, _) => PrimaryButton(
-          label: 'Confirm pickup',
-          icon: Icons.check_rounded,
+        builder: (_, _) => F1Button(
+          'Confirm pickup',
           loading: _pickup.sending,
           onPressed: () => _confirmPickup(s),
         ),
@@ -372,11 +323,7 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
     ShipmentStatus.toReceiver => _scanThen(
       s,
       ScanStage.delivery,
-      PrimaryButton(
-        label: 'Complete delivery',
-        icon: Icons.verified_rounded,
-        onPressed: () => _go('deliver'),
-      ),
+      F1Button.go('Complete delivery', onPressed: () => _go('deliver')),
     ),
     _ => _statusButtons(s),
   };
@@ -396,11 +343,9 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
       if (done >= s.packages)
         next
       else
-        PrimaryButton(
-          label:
-              'Scan packages at ${stage.label.toLowerCase()} '
-              '($done of ${s.packages})',
-          icon: Icons.qr_code_scanner_rounded,
+        F1Button.go(
+          'Scan packages at ${stage.label.toLowerCase()} '
+          '($done of ${s.packages})',
           onPressed: () => _go('scan/${stage.id}'),
         ),
     ];
@@ -409,89 +354,142 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
   List<Widget> _statusButtons(Shipment s) => [
     for (final (i, to) in s.status.nextFor(_role).indexed)
       i == 0
-          ? PrimaryButton(
-              label: stepLabel(to),
+          ? F1Button.go(stepLabel(to), onPressed: () => _changeStatus(s, to))
+          : F1Button(
+              stepLabel(to),
+              kind: F1ButtonKind.ghost,
               onPressed: () => _changeStatus(s, to),
-            )
-          : OutlinedButton(
-              onPressed: () => _changeStatus(s, to),
-              child: Text(stepLabel(to)),
             ),
   ];
 }
 
-class _PlaceCard extends StatelessWidget {
-  final Place place;
-  final String? note;
-  const _PlaceCard({required this.place, this.note});
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          place.name,
-          style: inter(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          place.fullAddress,
-          style: inter(
-            fontSize: 14,
-            height: 1.4,
-            color: AppColors.textSecondary,
-          ),
-        ),
-        if (note?.isNotEmpty == true) ...[
-          const SizedBox(height: 6),
-          Text(note!, style: inter(fontSize: 13, height: 1.4)),
-        ],
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            if (place.phone.isNotEmpty) ...[
-              Expanded(
-                child: _PlaceButton(
-                  icon: Icons.call_rounded,
-                  label: 'Call',
-                  onPressed: () => callPhone(context, place.phone),
-                ),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: _PlaceButton(
-                icon: Icons.directions_rounded,
-                label: 'Navigate',
-                onPressed: () => navigateTo(context, place),
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+extension on String {
+  String? get nullIfEmpty => isEmpty ? null : this;
 }
 
-class _PlaceButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
-  const _PlaceButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
+/// The two cities, one under the other, joined by a line.
+class _Path extends StatelessWidget {
+  final String from, to;
+  const _Path({required this.from, required this.to});
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    icon: Icon(icon, size: 18),
-    label: Text(label),
-    onPressed: onPressed,
-    style: OutlinedButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      textStyle: inter(fontSize: 14, fontWeight: FontWeight.w600),
-    ),
-  );
+  Widget build(BuildContext context) {
+    Widget stop(String city, String what) => Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: 12,
+      children: [
+        Expanded(
+          child: Text(city, style: F1Text.title.copyWith(height: 26 / 22)),
+        ),
+        F1AtMost(share: .35, child: Text(what, style: F1Text.sub)),
+      ],
+    );
+    // To the middle of the first and the last line of text.
+    final inset = MediaQuery.textScalerOf(context).scale(13) - 5;
+    return Stack(
+      children: [
+        Positioned(
+          left: 0,
+          top: inset,
+          bottom: inset,
+          width: 10,
+          child: const F1RouteLine(),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 26),
+          child: Column(
+            spacing: 16,
+            children: [stop(from, 'Pickup'), stop(to, 'Delivery')],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Who carries it, with a button to call the driver.
+class _TruckCard extends StatelessWidget {
+  final Shipment shipment;
+  final bool callable;
+  const _TruckCard({required this.shipment, required this.callable});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = shipment;
+    final name = s.driverName ?? 'Driver chosen';
+    return AppCard(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        spacing: 12,
+        children: [
+          F1Avatar(name, size: 44, navy: true),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(name, style: F1Text.name),
+                s.truckNumber == null
+                    ? Text('Truck not chosen', style: F1Text.sub)
+                    : F1Plate(s.truckNumber!),
+              ],
+            ),
+          ),
+          if (callable && s.driverPhone != null)
+            F1IconButton(
+              F1Icons.phone,
+              label: 'Call driver',
+              filled: F1Colors.navyTint,
+              onTap: () => callPhone(context, s.driverPhone!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlaceCard extends StatelessWidget {
+  final Place place;
+  const _PlaceCard({required this.place});
+
+  @override
+  Widget build(BuildContext context) {
+    final navigate = F1Button(
+      'Navigate',
+      kind: F1ButtonKind.soft,
+      small: true,
+      onPressed: () => navigateTo(context, place),
+    );
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(place.name, style: F1Text.name),
+          const SizedBox(height: 2),
+          Text(
+            place.fullAddress,
+            style: F1Text.body.copyWith(color: F1Colors.ink2),
+          ),
+          if (place.details?.isNotEmpty == true) ...[
+            const SizedBox(height: 8),
+            Text(place.details!, style: F1Text.body),
+          ],
+          const SizedBox(height: 12),
+          if (place.phone.isEmpty)
+            navigate
+          else
+            ButtonPair(
+              first: F1Button(
+                'Call',
+                kind: F1ButtonKind.soft,
+                small: true,
+                onPressed: () => callPhone(context, place.phone),
+              ),
+              second: navigate,
+            ),
+        ],
+      ),
+    );
+  }
 }

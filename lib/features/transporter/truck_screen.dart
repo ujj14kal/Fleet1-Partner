@@ -6,8 +6,10 @@ import '../../core/models/fleet.dart';
 import '../../core/models/weight_limits.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
+import '../../design/design.dart';
 import '../../shared/actions.dart';
 import '../../shared/widgets/partner_widgets.dart';
+import '../../shared/widgets/pick_one.dart';
 
 /// Adds a truck, or changes and deactivates [truck].
 class TruckScreen extends StatefulWidget {
@@ -31,13 +33,23 @@ class _TruckScreenState extends State<TruckScreen> {
   );
   late int? _axles = widget.truck?.axles;
   late String? _type = widget.truck?.type;
+  final _typeText = TextEditingController();
+  final _axlesText = TextEditingController();
   String? _error;
 
   /// The refusal is about weight, so the link to the rule is shown with it.
   bool _tooHeavy = false;
 
   @override
+  void initState() {
+    super.initState();
+    _showPicked();
+  }
+
+  @override
   void dispose() {
+    _typeText.dispose();
+    _axlesText.dispose();
     _save.dispose();
     _setActive.dispose();
     _number.dispose();
@@ -117,6 +129,7 @@ class _TruckScreenState extends State<TruckScreen> {
               'It can no longer be chosen for shipments. You can bring it '
               'back later.',
           action: 'Deactivate',
+          danger: true,
         )) {
       return;
     }
@@ -133,74 +146,95 @@ class _TruckScreenState extends State<TruckScreen> {
     );
   }
 
+  Future<void> _pickType() async {
+    final type = await pickOne(
+      context,
+      title: 'Truck type',
+      items: [
+        ...{...truckTypes, if (_type?.isNotEmpty == true) _type!},
+      ],
+      name: truckTypeLabel,
+      selected: _type,
+    );
+    if (type == null || !mounted) return;
+    setState(() {
+      _type = type;
+      if (!axleLimits(type).containsKey(_axles)) _axles = null;
+      _showPicked();
+    });
+  }
+
+  Future<void> _pickAxles() async {
+    // 2 axles is no choice for a trailer.
+    final limits = axleLimits(_type ?? '');
+    final axles = await pickOne(
+      context,
+      title: 'Number of axles',
+      items: [...limits.keys],
+      name: (n) => '$n axles',
+      sub: (n) => 'Up to ${kg(limits[n]!)} total',
+      selected: _axles,
+    );
+    if (axles == null || !mounted) return;
+    setState(() {
+      _axles = axles;
+      _showPicked();
+    });
+  }
+
+  void _showPicked() {
+    _typeText.text = _type?.isNotEmpty == true ? truckTypeLabel(_type!) : '';
+    _axlesText.text = _axles == null ? '' : '$_axles axles';
+  }
+
   Widget _weightField(TextEditingController controller, String label) =>
-      TextField(
+      F1Field(
+        label: label,
         controller: controller,
+        unit: 'kg',
         keyboardType: TextInputType.number,
         inputFormatters: [
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(5),
         ],
-        decoration: InputDecoration(labelText: label),
       );
 
   @override
   Widget build(BuildContext context) {
     final truck = widget.truck;
-    return Scaffold(
-      appBar: AppBar(title: Text(truck == null ? 'Add truck' : 'Edit truck')),
+    return PartnerPage(
+      title: truck == null ? 'Add truck' : 'Edit truck',
       body: ListenableBuilder(
         listenable: Listenable.merge([_save, _setActive]),
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(F1Space.gutter),
           children: [
-            TextField(
+            F1Field(
+              label: 'Truck number',
+              placeholder: 'HR 55 AB 1234',
               controller: _number,
               textCapitalization: TextCapitalization.characters,
               autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Truck number'),
             ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              initialValue: _type?.isEmpty == true ? null : _type,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Truck type'),
-              items: [
-                for (final type in {
-                  ...truckTypes,
-                  if (_type?.isNotEmpty == true) _type!,
-                })
-                  DropdownMenuItem(
-                    value: type,
-                    child: Text(truckTypeLabel(type)),
-                  ),
-              ],
-              onChanged: (type) => setState(() {
-                _type = type;
-                if (!axleLimits(type ?? '').containsKey(_axles)) _axles = null;
-              }),
+            const SizedBox(height: 16),
+            PickField(
+              label: 'Truck type',
+              placeholder: 'Choose the type',
+              controller: _typeText,
+              onTap: _pickType,
             ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<int>(
-              // A new list needs a new field: 2 axles is no choice for a trailer.
-              key: ValueKey(axleLimits(_type ?? '').length),
-              initialValue: _axles,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Number of axles'),
-              items: [
-                for (final e in axleLimits(_type ?? '').entries)
-                  DropdownMenuItem(
-                    value: e.key,
-                    child: Text('${e.key} axles (up to ${kg(e.value)} total)'),
-                  ),
-              ],
-              onChanged: (axles) => _axles = axles,
+            const SizedBox(height: 16),
+            PickField(
+              label: 'Number of axles',
+              placeholder: 'Choose the axles',
+              controller: _axlesText,
+              onTap: _pickAxles,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             _weightField(_gross, 'Total weight on the RC (kg)'),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             _weightField(_unladen, 'Empty weight on the RC (kg)'),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             ListenableBuilder(
               listenable: Listenable.merge([_gross, _unladen]),
               builder: (context, _) {
@@ -217,7 +251,7 @@ class _TruckScreenState extends State<TruckScreen> {
                 );
               },
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Notice(
               truck?.hasGps == true
                   ? 'A GPS device is fitted. FLEET1 staff manage it.'
@@ -225,7 +259,7 @@ class _TruckScreenState extends State<TruckScreen> {
                         'is fitted.',
             ),
             if (_error != null) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Notice(
                 _error!,
                 kind: NoticeKind.error,
@@ -234,21 +268,22 @@ class _TruckScreenState extends State<TruckScreen> {
               ),
             ],
             const SizedBox(height: 20),
-            PrimaryButton(
-              label: truck == null ? 'Add truck' : 'Save changes',
+            F1Button(
+              truck == null ? 'Add truck' : 'Save changes',
               loading: _save.sending,
               onPressed: _setActive.sending ? null : _submit,
             ),
             if (truck != null) ...[
               const SizedBox(height: 12),
-              OutlinedButton(
+              F1Button(
+                truck.isActive ? 'Deactivate truck' : 'Use again',
+                kind: truck.isActive ? F1ButtonKind.danger : F1ButtonKind.ghost,
                 onPressed:
                     _save.sending ||
                         _setActive.sending ||
                         (truck.isActive && truck.activeTrips > 0)
                     ? null
                     : () => _toggle(truck),
-                child: Text(truck.isActive ? 'Deactivate truck' : 'Use again'),
               ),
               if (truck.isActive && truck.activeTrips > 0) ...[
                 const SizedBox(height: 12),

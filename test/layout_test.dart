@@ -21,6 +21,7 @@ const longPlace = Place(
   city: 'Thiruvananthapuram Industrial Area',
   state: 'Kerala',
   pincode: '695001',
+  details: 'Enter from gate 2. $longName.',
 );
 
 /// The sample data with very long names everywhere.
@@ -37,7 +38,6 @@ class LongNames extends SamplePartnerRepository {
     weightKg: s.weightKg,
     pickup: longPlace,
     receiver: longPlace,
-    instructions: 'Enter from gate 2. $longName.',
     pickupDate: s.pickupDate,
     createdAt: s.createdAt,
     truckId: s.truckId,
@@ -104,6 +104,7 @@ void main() {
     (null, '/login/password'),
     (manager, '/t/home'),
     (manager, '/t/assignments'),
+    (manager, '/t/drivers'),
     (manager, '/t/fleet'),
     (manager, '/t/profile'),
     (manager, '/t/shipment/$needsTruck'),

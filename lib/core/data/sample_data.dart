@@ -74,7 +74,6 @@ class _SampleShipment {
     weightKg: weightKg,
     pickup: pickup,
     receiver: receiver,
-    instructions: 'Enter from gate 2 and report at the dispatch office.',
     pickupDate: pickupDate,
     createdAt: createdAt,
     truckId: truck?.id,
@@ -114,6 +113,9 @@ class _SampleData {
   ];
   final List<_SampleShipment> shipments = [];
   final Set<String> invited = {};
+
+  /// Who signs in with which number.
+  final Map<String, String> loginPhones = {};
 
   static String _three(int n) => n.toString().padLeft(3, '0');
 
@@ -255,6 +257,7 @@ class _SampleData {
         city: from,
         state: '',
         pincode: '',
+        details: 'Enter from gate 2 and report at the dispatch office.',
       ),
       receiver: Place(
         name: 'Sample Traders',
@@ -263,6 +266,7 @@ class _SampleData {
         city: to,
         state: '',
         pincode: '',
+        details: 'Behind the bank. Unloading from 10 am to 6 pm.',
       ),
       pickupDate: now.add(Duration(days: pickupInDays - daysAgo)),
       createdAt: created,

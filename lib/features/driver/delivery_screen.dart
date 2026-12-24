@@ -3,15 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/data/partner_exception.dart';
 import '../../core/data/sample_partner_repository.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
-import '../../core/theme/inter.dart';
+import '../../design/design.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../../shared/widgets/shipment_loader.dart';
+import '../auth/auth_page.dart';
 
 /// Receiver's code, name, remarks and photo. The shipment is shown as delivered
 /// only after the server has accepted all of it.
@@ -72,7 +72,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
     if (_shipment.deliveredCount < _shipment.packages) {
       return 'Scan every package first.';
     }
-    if (_codeExpires == null) return 'Send the code to the receiver.';
+    if (_codeExpires == null) return 'Send the delivery code first.';
     if (_otp.text.trim().length != 6) {
       return 'Enter the 6-digit code from the receiver.';
     }
@@ -189,10 +189,11 @@ class _DeliveryFormState extends State<_DeliveryForm> {
   @override
   Widget build(BuildContext context) {
     if (_shipment.status == ShipmentStatus.delivered) return _done();
-    return Scaffold(
-      appBar: AppBar(title: Text('Deliver ${_shipment.code}')),
+    return PartnerPage(
+      title: 'Complete delivery',
+      subtitle: _shipment.code,
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
         children: [
           _Step(
             number: 1,
@@ -201,7 +202,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
             child: Text(
               '${_shipment.deliveredCount} of ${_shipment.packages} scanned '
               'at delivery',
-              style: inter(fontSize: 14),
+              style: F1Text.body,
             ),
           ),
           _Step(
@@ -216,24 +217,22 @@ class _DeliveryFormState extends State<_DeliveryForm> {
             done: _receiver.text.trim().isNotEmpty,
             child: Column(
               children: [
-                TextField(
+                F1Field(
+                  label: 'Received by',
                   controller: _receiver,
                   enabled: !_busy,
                   textCapitalization: TextCapitalization.words,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(labelText: 'Received by'),
                 ),
-                const SizedBox(height: 12),
-                TextField(
+                const SizedBox(height: 16),
+                F1Field(
+                  label: 'Remarks, such as damage (optional)',
                   controller: _remarks,
                   enabled: !_busy,
                   maxLength: 300,
                   minLines: 1,
                   maxLines: 3,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Remarks, such as damage (optional)',
-                  ),
                 ),
               ],
             ),
@@ -246,25 +245,15 @@ class _DeliveryFormState extends State<_DeliveryForm> {
           ),
         ],
       ),
-      bottomNavigationBar: Material(
-        color: AppColors.white,
-        child: SafeArea(
-          minimum: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_error != null) ...[
-                Notice(_error!, kind: NoticeKind.error),
-                const SizedBox(height: 10),
-              ],
-              PrimaryButton(
-                label: 'Complete delivery',
-                icon: Icons.verified_rounded,
-                loading: _busy,
-                onPressed: _submit,
-              ),
-            ],
-          ),
+      bottom: F1ActionBar(
+        action: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            if (_error != null) Notice(_error!, kind: NoticeKind.error),
+            F1Button('Complete delivery', loading: _busy, onPressed: _submit),
+          ],
         ),
       ),
     );
@@ -275,23 +264,22 @@ class _DeliveryFormState extends State<_DeliveryForm> {
     children: [
       Text(
         _codeExpires == null
-            ? 'The code goes to ${_shipment.receiver.name}. Ask them for it.'
-            : 'Code sent to the receiver. Valid until '
+            ? 'The company that booked gets the code in its Fleet1 app and '
+                  'tells it to ${_shipment.receiver.name}. Then ask '
+                  '${_shipment.receiver.name} for it.'
+            : 'Code sent to the company that booked. Ask '
+                  '${_shipment.receiver.name} for it. Valid until '
                   '${formatTime(_codeExpires!)}.',
-        style: inter(fontSize: 14, height: 1.4),
+        style: F1Text.body,
       ),
       const SizedBox(height: 10),
       ListenableBuilder(
         listenable: _requestCode,
-        builder: (_, _) => OutlinedButton(
-          onPressed: _requestCode.sending || _busy ? null : _sendCode,
-          child: Text(
-            _requestCode.sending
-                ? 'Sending…'
-                : _codeExpires == null
-                ? 'Send code to receiver'
-                : 'Send a new code',
-          ),
+        builder: (_, _) => F1Button(
+          _codeExpires == null ? 'Send delivery code' : 'Send a new code',
+          kind: F1ButtonKind.ghost,
+          loading: _requestCode.sending,
+          onPressed: _busy ? null : _sendCode,
         ),
       ),
       if (_codeExpires != null) ...[
@@ -299,13 +287,14 @@ class _DeliveryFormState extends State<_DeliveryForm> {
           const SizedBox(height: 10),
           const Notice(
             'Sample mode: no message was sent. The test code is '
-            '${SamplePartnerRepository.testOtp}. With real shipments only the '
-            'receiver sees the code.',
+            '${SamplePartnerRepository.testOtp}. With real shipments you '
+            'do not see the code.',
             kind: NoticeKind.warning,
           ),
         ],
         const SizedBox(height: 12),
-        TextField(
+        F1Field(
+          label: '6-digit code',
           controller: _otp,
           enabled: !_busy,
           keyboardType: TextInputType.number,
@@ -314,7 +303,6 @@ class _DeliveryFormState extends State<_DeliveryForm> {
             LengthLimitingTextInputFormatter(6),
           ],
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: '6-digit code'),
         ),
       ],
     ],
@@ -325,7 +313,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
     children: [
       if (_photo != null) ...[
         ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: F1Radius.md,
           child: Image.memory(
             _photo!,
             height: 160,
@@ -335,62 +323,33 @@ class _DeliveryFormState extends State<_DeliveryForm> {
         ),
         const SizedBox(height: 10),
       ],
-      OutlinedButton.icon(
-        icon: const Icon(Icons.photo_camera_rounded, size: 20),
-        label: Text(_photo == null ? 'Take photo' : 'Take again'),
+      F1Button(
+        _photo == null ? 'Take photo' : 'Take again',
+        kind: F1ButtonKind.ghost,
         onPressed: _busy ? null : _takePhoto,
       ),
       if (_app.sample != null)
-        TextButton(
-          onPressed: _busy ? null : _useSamplePhoto,
-          child: const Text('Sample mode only: use a test picture'),
+        F1Link(
+          'Sample mode only: use a test picture',
+          onTap: _busy ? null : _useSamplePhoto,
         ),
     ],
   );
 
-  Widget _done() => Scaffold(
-    appBar: AppBar(
-      title: Text(_shipment.code),
-      automaticallyImplyLeading: false,
-    ),
-    body: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.check_circle_rounded,
-              size: 72,
-              color: AppColors.supportGreen,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Delivered',
-              style: inter(fontSize: 24, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${_shipment.packages} packages handed to '
-              '${_shipment.proof?.receivedBy ?? _shipment.receiver.name} in '
-              '${_shipment.receiver.city}.',
-              textAlign: TextAlign.center,
-              style: inter(
-                fontSize: 15,
-                height: 1.4,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 28),
-            PrimaryButton(
-              label: 'Back to my jobs',
-              onPressed: () => context.go('/d/jobs'),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  Widget _done() {
+    void back() => context.go('/d/jobs');
+    return AuthEnd(
+      picture: const AuthMark(F1Icons.check, done: true),
+      party: true,
+      title: 'Delivered',
+      body:
+          '${_shipment.packages} packages handed to '
+          '${_shipment.proof?.receivedBy ?? _shipment.receiver.name} in '
+          '${_shipment.receiver.city}.',
+      onBack: back,
+      actions: [F1Button.go('Back to my jobs', onPressed: back)],
+    );
+  }
 }
 
 class _Step extends StatelessWidget {
@@ -407,42 +366,42 @@ class _Step extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.only(bottom: 12),
     child: AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
         children: [
           Row(
+            spacing: 12,
             children: [
-              done
-                  ? const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.supportGreen,
-                      size: 26,
-                      semanticLabel: 'Done',
-                    )
-                  : CircleAvatar(
-                      radius: 13,
-                      backgroundColor: AppColors.navyLight,
-                      child: Text(
-                        '$number',
-                        style: inter(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primaryNavy,
+              Semantics(
+                label: done ? 'Done' : 'Step $number',
+                excludeSemantics: true,
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: done ? F1Colors.greenTint : F1Colors.navyTint,
+                  ),
+                  child: done
+                      ? const F1Icon(
+                          F1Icons.check,
+                          size: 16,
+                          color: F1Colors.greenInk,
+                        )
+                      : Text(
+                          '$number',
+                          textScaler: TextScaler.noScaling,
+                          style: F1Text.badge.copyWith(color: F1Colors.navy),
                         ),
-                      ),
-                    ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: inter(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
+              Expanded(child: Text(title, style: F1Text.name)),
             ],
           ),
-          const SizedBox(height: 12),
           child,
         ],
       ),

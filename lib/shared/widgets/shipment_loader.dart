@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/data/partner_exception.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
+import '../../design/design.dart';
 import 'partner_widgets.dart';
 
 /// Gives [builder] a shipment that was already opened, or loads it first.
@@ -40,16 +40,14 @@ class _ShipmentLoaderState extends State<ShipmentLoader> {
   @override
   Widget build(BuildContext context) {
     if (_shipment != null) return widget.builder(context, _shipment!);
-    return Scaffold(
-      appBar: AppBar(),
+    return PartnerPage(
+      title: 'Shipment',
       body: _error == null
-          ? const Center(child: CircularProgressIndicator())
-          : CenterMessage(
-              icon: Icons.cloud_off_rounded,
-              title: 'Could not load',
-              text: messageOf(_error!),
-              onRetry: _load,
-            ),
+          ? const SingleChildScrollView(
+              padding: EdgeInsets.all(F1Space.gutter),
+              child: LoadingCards(heights: [180, 120, 120]),
+            )
+          : LoadFailed(_error!, onRetry: _load),
     );
   }
 }

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_colors.dart';
+import '../../core/models/account.dart';
 import '../../core/state/app_scope.dart';
-import '../../core/theme/inter.dart';
+import '../../design/design.dart';
 import '../../shared/actions.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../driver/waiting_scans.dart';
@@ -19,27 +19,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final app = AppScope.of(context);
     final waiting = app.scans.waitingCount;
     if (waiting > 0) {
-      final leave = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Scans still waiting'),
-          content: Text(
+      final leave = await confirm(
+        context,
+        title: 'Scans still waiting',
+        text:
             '$waiting not sent yet. They stay on this phone and are sent the '
             'next time you sign in here.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Stay'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Sign out'),
-            ),
-          ],
-        ),
+        stay: 'Stay',
+        action: 'Sign out',
+        danger: true,
       );
-      if (leave != true) return;
+      if (!leave) return;
     }
     await app.session.signOut();
   }
@@ -51,93 +41,101 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final sample = app.sample;
     if (account == null) return const Scaffold();
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      backgroundColor: F1Colors.background,
+      body: Column(
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: AppColors.primaryAmber,
-                child: Text(
-                  account.initials,
-                  style: inter(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.supportDark,
+          _header(account),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              children: [
+                if (account.isDriver) WaitingScans(queue: app.scans),
+                Facts([
+                  ('Company', account.organisationName),
+                  ('Phone', account.phone ?? 'Not added'),
+                ]),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    'To change these details, contact '
+                    '${account.isDriver ? 'your transporter' : 'FLEET1 operations'}.',
+                    style: F1Text.sub,
                   ),
                 ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      account.name,
-                      style: inter(fontSize: 19, fontWeight: FontWeight.w800),
-                    ),
-                    Text(
-                      account.roleLabel,
-                      style: inter(
-                        fontSize: 14,
-                        color: AppColors.textSecondary,
+                const SizedBox(height: 18),
+                F1Panel(
+                  padding: EdgeInsets.zero,
+                  zones: [
+                    F1Row(
+                      leading: const F1Icon(
+                        F1Icons.settings,
+                        size: 18,
+                        color: F1Colors.ink2,
                       ),
+                      title: 'Help and support',
+                      sub: supportEmail,
+                      onTap: () => writeToSupport(context),
                     ),
+                    if (sample != null)
+                      F1Row(
+                        title: 'Pretend there is no network',
+                        sub:
+                            'Sample mode: shows how lists, scans and buttons '
+                            'behave offline',
+                        trailing: F1Switch(
+                          value: sample.offline,
+                          onChanged: (value) {
+                            setState(() => sample.offline = value);
+                            if (!value) app.scans.flush();
+                          },
+                        ),
+                      ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          if (account.isDriver) WaitingScans(queue: app.scans),
-          AppCard(
-            child: Column(
-              children: [
-                InfoRow('Company', account.organisationName),
-                InfoRow('Phone', account.phone ?? 'Not added'),
+                const SizedBox(height: 18),
+                F1Button(
+                  'Sign out',
+                  kind: F1ButtonKind.danger,
+                  onPressed: _signOut,
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'To change these details, contact '
-            '${account.isDriver ? 'your transporter' : 'FLEET1 operations'}.',
-            style: inter(fontSize: 13, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: () => writeToSupport(context),
-            icon: const Icon(Icons.support_agent_rounded),
-            label: const Text('Need help? $supportEmail'),
-          ),
-          const SizedBox(height: 16),
-          if (sample != null) ...[
-            const SectionLabel('Sample mode'),
-            AppCard(
-              padding: EdgeInsets.zero,
-              child: SwitchListTile(
-                title: const Text('Pretend there is no network'),
-                subtitle: const Text(
-                  'Shows how lists, scans and buttons behave offline',
-                ),
-                value: sample.offline,
-                onChanged: (value) {
-                  setState(() => sample.offline = value);
-                  if (!value) app.scans.flush();
-                },
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
-          OutlinedButton.icon(
-            icon: const Icon(Icons.logout_rounded),
-            label: const Text('Sign out'),
-            onPressed: _signOut,
           ),
         ],
       ),
     );
   }
+
+  Widget _header(Account account) => F1Header(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: F1Space.gutter),
+      child: Row(
+        spacing: 16,
+        children: [
+          F1Avatar(account.name, size: 56, round: false),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    account.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: F1Text.title.copyWith(color: F1Colors.onNavy),
+                  ),
+                ),
+                Text(
+                  account.roleLabel,
+                  style: F1Text.sub.copyWith(color: F1Colors.onNavy),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

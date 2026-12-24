@@ -3,13 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/data/partner_exception.dart';
 import '../../core/models/package.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/scan_session.dart';
-import '../../core/theme/inter.dart';
+import '../../design/design.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../../shared/widgets/shipment_loader.dart';
 import 'scan_camera.dart';
@@ -97,10 +96,9 @@ class _ScanViewState extends State<_ScanView> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text('${widget.stage.label} scan · ${widget.shipment.code}'),
-    ),
+  Widget build(BuildContext context) => PartnerPage(
+    title: '${widget.stage.label} scan',
+    subtitle: widget.shipment.code,
     body: ListenableBuilder(
       listenable: _session,
       builder: (context, _) => Column(
@@ -110,7 +108,7 @@ class _ScanViewState extends State<_ScanView> {
             child: ScanScreen.cameraEnabled
                 ? ScanCamera(onCode: _scan)
                 : const ColoredBox(
-                    color: AppColors.supportDark,
+                    color: F1Colors.ink,
                     child: SizedBox.expand(),
                   ),
           ),
@@ -118,7 +116,7 @@ class _ScanViewState extends State<_ScanView> {
             flex: 3,
             child: ListView(
               controller: _scroll,
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
               children: _panel(),
             ),
           ),
@@ -139,21 +137,15 @@ class _ScanViewState extends State<_ScanView> {
     return [
       Text(
         '${s.counted} of ${s.total}',
-        style: inter(
-          fontSize: 32,
-          fontWeight: FontWeight.w800,
-          color: AppColors.primaryNavy,
-        ),
+        style: F1Text.claim.copyWith(fontFeatures: F1Text.tabular),
       ),
       const SizedBox(height: 6),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(6),
-        child: LinearProgressIndicator(
-          value: s.total == 0 ? 0 : s.counted / s.total,
-          minHeight: 10,
-          backgroundColor: AppColors.border,
-          color: AppColors.supportGreen,
-          semanticsLabel: 'Packages scanned',
+      Semantics(
+        label: 'Packages scanned',
+        excludeSemantics: true,
+        child: F1Meter(
+          s.total == 0 ? 0 : (s.counted / s.total).clamp(0, 1),
+          color: F1Colors.greenInk,
         ),
       ),
       gap,
@@ -197,52 +189,44 @@ class _ScanViewState extends State<_ScanView> {
           kind: NoticeKind.success,
         ),
         gap,
-        PrimaryButton(
-          label: 'Continue',
-          icon: Icons.arrow_forward_rounded,
+        F1Button.go(
+          'Continue',
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ] else ...[
-        Text(
-          'Label damaged? Type what is printed on it.',
-          style: inter(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 10),
+        Text('Label damaged? Type what is printed on it.', style: F1Text.label),
+        const SizedBox(height: 12),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 12,
           children: [
             Expanded(
               flex: 2,
-              child: TextField(
+              child: F1Field(
+                label: 'Package',
+                placeholder: '7',
                 controller: _number,
                 textInputAction: TextInputAction.next,
                 textCapitalization: TextCapitalization.characters,
                 autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: 'Package',
-                  hintText: '7',
-                ),
               ),
             ),
-            const SizedBox(width: 10),
             Expanded(
               flex: 3,
-              child: TextField(
+              child: F1Field(
+                label: 'Code under QR',
+                placeholder: 'XXXX-XXXX',
                 controller: _code,
                 textInputAction: TextInputAction.done,
                 textCapitalization: TextCapitalization.characters,
                 autocorrect: false,
-                enableSuggestions: false,
                 onSubmitted: (_) => _addTyped(),
-                decoration: const InputDecoration(
-                  labelText: 'Code under QR',
-                  hintText: 'XXXX-XXXX',
-                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        OutlinedButton(onPressed: _addTyped, child: const Text('Add package')),
+        const SizedBox(height: 12),
+        F1Button('Add package', kind: F1ButtonKind.ghost, onPressed: _addTyped),
         gap,
         if (_app.sample != null && remaining.isNotEmpty) ...[
           _SampleScanTools(
@@ -264,11 +248,7 @@ class _ScanViewState extends State<_ScanView> {
           Text(
             'Still to scan: ${remaining.take(30).map((p) => p.number).join(', ')}'
             '${remaining.length > 30 ? ' and ${remaining.length - 30} more' : ''}',
-            style: inter(
-              fontSize: 13,
-              height: 1.5,
-              color: AppColors.textSecondary,
-            ),
+            style: F1Text.sub,
           ),
       ],
     ];
@@ -296,27 +276,17 @@ class _SampleScanTools extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppCard(
-    padding: const EdgeInsets.all(12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Sample mode only: pretend to scan a label',
-          style: inter(fontSize: 13, color: AppColors.textSecondary),
-        ),
+        Text('Sample mode only: pretend to scan a label', style: F1Text.sub),
         const SizedBox(height: 4),
-        Text(_typed, style: inter(fontSize: 13)),
+        Text(_typed, style: F1Text.sub),
         Wrap(
           spacing: 8,
           children: [
-            TextButton(
-              onPressed: () => onScan(1),
-              child: const Text('Scan next'),
-            ),
-            TextButton(
-              onPressed: () => onScan(remaining),
-              child: Text('Scan all $remaining'),
-            ),
+            F1Link('Scan next', onTap: () => onScan(1)),
+            F1Link('Scan all $remaining', onTap: () => onScan(remaining)),
           ],
         ),
       ],

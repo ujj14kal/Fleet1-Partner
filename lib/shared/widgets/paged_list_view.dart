@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../core/data/partner_exception.dart';
 import '../../core/state/paged_list.dart';
+import '../../design/design.dart';
 import 'partner_widgets.dart';
 
 /// Shows a [PagedList]: loading, empty, failed, and the next page on scroll.
 class PagedListView<T> extends StatelessWidget {
   final PagedList<T> list;
   final Widget Function(BuildContext, T) itemBuilder;
-  final IconData emptyIcon;
-  final String emptyTitle;
+  final F1Icons emptyIcon;
+  final String emptyTitle, emptyText;
   final Widget? header;
 
   /// Optional heading shown above an item when it starts a new group.
@@ -24,6 +25,7 @@ class PagedListView<T> extends StatelessWidget {
     required this.itemBuilder,
     required this.emptyIcon,
     required this.emptyTitle,
+    required this.emptyText,
     this.header,
     this.groupTitle,
     this.arrange,
@@ -37,24 +39,17 @@ class PagedListView<T> extends StatelessWidget {
       final Widget? instead = items.isNotEmpty
           ? null
           : list.error != null
-          ? CenterMessage(
-              icon: Icons.cloud_off_rounded,
-              title: 'Could not load',
-              text: messageOf(list.error!),
-              onRetry: list.refresh,
-            )
+          ? LoadFailed(list.error!, onRetry: list.refresh)
           : !list.loadedOnce
-          ? const Padding(
-              padding: EdgeInsets.all(48),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : CenterMessage(icon: emptyIcon, title: emptyTitle);
+          ? const LoadingCards()
+          : F1Empty(icon: emptyIcon, title: emptyTitle, body: emptyText);
       return RefreshIndicator(
+        color: F1Colors.navy,
         onRefresh: list.refresh,
         child: ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           itemCount: items.length + 2,
           itemBuilder: (context, i) {
             if (i == 0) return _top(instead);
@@ -69,9 +64,10 @@ class PagedListView<T> extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (title != null)
-                    Padding(
-                      padding: EdgeInsets.only(top: i == 1 ? 0 : 8),
-                      child: SectionLabel(title),
+                    Transform.translate(
+                      // The heading is taller than its words.
+                      offset: Offset(0, i == 1 ? -8 : 0),
+                      child: F1ListHead(title),
                     ),
                   itemBuilder(context, item),
                 ],
@@ -118,10 +114,7 @@ class PagedListView<T> extends StatelessWidget {
     }
     if (!list.hasMore || list.items.isEmpty) return const SizedBox.shrink();
     _loadNext();
-    return const Padding(
-      padding: EdgeInsets.all(16),
-      child: Center(child: CircularProgressIndicator()),
-    );
+    return const LoadingCards(heights: [108]);
   }
 }
 
@@ -158,24 +151,19 @@ class _SearchFieldState extends State<SearchField> {
   }
 
   @override
-  Widget build(BuildContext context) => TextField(
+  Widget build(BuildContext context) => F1Search(
+    placeholder: widget.hint,
     controller: _text,
     onChanged: _changed,
-    textInputAction: TextInputAction.search,
-    decoration: InputDecoration(
-      hintText: widget.hint,
-      hintMaxLines: 1,
-      prefixIcon: const Icon(Icons.search_rounded),
-      suffixIcon: ListenableBuilder(
-        listenable: _text,
-        builder: (_, _) => _text.text.isEmpty
-            ? const SizedBox.shrink()
-            : IconButton(
-                tooltip: 'Clear search',
-                icon: const Icon(Icons.close_rounded),
-                onPressed: _clear,
-              ),
-      ),
+    trailing: ListenableBuilder(
+      listenable: _text,
+      builder: (_, _) => _text.text.isEmpty
+          ? const SizedBox.shrink()
+          : IconButton(
+              tooltip: 'Clear search',
+              icon: const F1Icon(F1Icons.close, color: F1Colors.ink2),
+              onPressed: _clear,
+            ),
     ),
   );
 }

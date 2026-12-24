@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>FLEET1 Partner</string>
+	<string>Fleet1 Partner</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>FLEET1 uses the camera to scan package labels and take delivery photos.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FLEET1 shows the customer where the truck is, from pickup to delivery.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>FLEET1 uses a photo as delivery proof.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -53,6 +55,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

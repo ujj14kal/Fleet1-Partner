@@ -1,5 +1,6 @@
 import 'dart:math';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import '../config/app_config.dart';
 import '../models/account.dart';
@@ -36,6 +37,7 @@ class SamplePartnerRepository implements PartnerRepository {
 
   /// How many requests reached this "server".
   int calls = 0;
+  int _shares = 0;
 
   SamplePartnerRepository({
     this.delay = const Duration(milliseconds: 250),
@@ -148,6 +150,26 @@ class SamplePartnerRepository implements PartnerRepository {
 
   @override
   Future<void> signOut() async => _account = null;
+  @override
+  Future<void> savePushPhone(String token) async {}
+  @override
+  Future<void> forgetPushPhone(String token) async {}
+
+  // Sample mode shows a choice of roles instead of these.
+  @override
+  bool get hasPhoneLogin => true;
+  @override
+  bool get hasGoogleLogin => false;
+  @override
+  ValueListenable<String?> get readCode => ValueNotifier(null);
+  @override
+  Future<void> sendPhoneCode(String number) async =>
+      _fail(ErrorCode.notAllowed);
+  @override
+  Future<Account> signInWithPhone(String code) async =>
+      _fail(ErrorCode.notAllowed);
+  @override
+  Future<Account?> signInWithGoogle() async => _fail(ErrorCode.notAllowed);
 
   // Sample mode has no passwords, and its sign-in page does not offer this.
   @override
@@ -223,6 +245,16 @@ class SamplePartnerRepository implements PartnerRepository {
       speedKmh: age.inMinutes < 10 ? 46 : 0,
     );
   }
+
+  @override
+  Future<String> startLocationSharing(String shipmentId) async {
+    await _reach();
+    if (!_findMine(shipmentId).status.isOnTruck) _fail(ErrorCode.invalidStatus);
+    return 'sample-trip-${++_shares}';
+  }
+
+  @override
+  Future<void> stopLocationSharing() => _reach();
 
   int _trips(bool Function(_SampleShipment) test) =>
       _data.shipments.where((s) => !s.status.isClosed && test(s)).length;
@@ -346,16 +378,55 @@ class SamplePartnerRepository implements PartnerRepository {
   @override
   Future<void> inviteDriver({
     required String email,
+    String phone = '',
     required String fullName,
     required String key,
-  }) => _write(key, 'invite|$email|$fullName', () {
+  }) => _write(key, 'invite|$email|$phone|$fullName', () {
     _managerOnly();
-    if (!email.contains('@') || fullName.trim().isEmpty) {
+    if ((phone.isEmpty && !email.contains('@')) || fullName.trim().isEmpty) {
       _fail(ErrorCode.invalidInput);
     }
-    if (!_data.invited.add(email.trim().toLowerCase())) {
+    _freeNumber(phone);
+    if (email.isNotEmpty && !_data.invited.add(email.trim().toLowerCase())) {
       _fail(ErrorCode.invalidInput, 'This person is already in your team.');
     }
+    if (phone.isNotEmpty) _data.loginPhones[phone] = 'invited';
+    return true;
+  });
+
+  void _freeNumber(String? phone, [String? driverId]) {
+    final holder = _data.loginPhones[phone];
+    if (holder != null && holder != driverId) {
+      _fail(
+        ErrorCode.invalidInput,
+        'This mobile number already belongs to another login.',
+      );
+    }
+  }
+
+  @override
+  Future<DriverLogin> driverLogin(String driverId) async {
+    await _reach();
+    _managerOnly();
+    return DriverLogin(
+      email: '$driverId@example.com',
+      phone: _data.loginPhones.entries
+          .where((e) => e.value == driverId)
+          .firstOrNull
+          ?.key,
+    );
+  }
+
+  @override
+  Future<void> setDriverPhone({
+    required String driverId,
+    required String? phone,
+    required String key,
+  }) => _write(key, 'phone|$driverId|$phone', () {
+    _managerOnly();
+    _freeNumber(phone, driverId);
+    _data.loginPhones.removeWhere((_, holder) => holder == driverId);
+    if (phone != null) _data.loginPhones[phone] = driverId;
     return true;
   });
 

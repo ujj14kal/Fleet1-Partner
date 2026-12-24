@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../../core/constants/app_colors.dart';
-import '../../core/theme/inter.dart';
+import '../../design/design.dart';
 
 /// Live camera that reports each QR once while it stays in view.
 class ScanCamera extends StatefulWidget {
@@ -71,18 +70,18 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
         controller: _controller,
         onDetect: _onDetect,
         errorBuilder: (_, error) => ColoredBox(
-          color: AppColors.supportDark,
+          color: F1Colors.ink,
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
                 error.errorCode == MobileScannerErrorCode.permissionDenied
-                    ? 'Allow the camera for FLEET1 Partner in your phone '
+                    ? 'Allow the camera for Fleet1 Partner in your phone '
                           'settings, or type what is printed on the label below.'
                     : 'The camera is not available here. Type what is '
                           'printed on the label below.',
                 textAlign: TextAlign.center,
-                style: inter(fontSize: 14, height: 1.4, color: AppColors.white),
+                style: F1Text.body.copyWith(color: F1Colors.onNavy),
               ),
             ),
           ),
@@ -97,6 +96,11 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
               ? const SizedBox.shrink()
               : IconButton.filled(
                   tooltip: 'Torch',
+                  style: IconButton.styleFrom(
+                    backgroundColor: F1Colors.navy,
+                    foregroundColor: F1Colors.onNavy,
+                    minimumSize: const Size.square(F1Space.touch),
+                  ),
                   icon: Icon(
                     state.torchState == TorchState.on
                         ? Icons.flash_on_rounded

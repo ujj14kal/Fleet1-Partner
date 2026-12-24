@@ -1,0 +1,327 @@
+import 'package:fleet1_driver/core/data/partner_exception.dart';
+import 'package:fleet1_driver/core/data/sample_partner_repository.dart';
+import 'package:fleet1_driver/core/location/location_access.dart';
+import 'package:fleet1_driver/core/location/location_host.dart';
+import 'package:fleet1_driver/core/location/location_share.dart';
+import 'package:fleet1_driver/core/location/trip_tracker.dart';
+import 'package:fleet1_driver/core/models/shipment.dart';
+import 'package:fleet1_driver/core/state/app_scope.dart';
+import 'package:fleet1_driver/features/driver/scan_screen.dart';
+import 'package:fleet1_driver/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers.dart';
+
+class FakeHost implements LocationHost {
+  LocationShare? running;
+  int starts = 0, forgotten = 0;
+  bool refuses = false;
+  late void Function(TrackStatus) tell;
+  late void Function() end;
+
+  @override
+  set onStatus(void Function(TrackStatus) listener) => tell = listener;
+  @override
+  set onEnded(void Function() listener) => end = listener;
+  @override
+  Future<bool> get isRunning async => running != null;
+  @override
+  Future<bool> start(LocationShare share) async {
+    if (refuses) return false;
+    if (running == null) starts++;
+    running = share;
+    return true;
+  }
+
+  @override
+  Future<void> stop() async => running = null;
+  @override
+  Future<void> forgetPoints() async => forgotten++;
+}
+
+class FakeAccess implements LocationAccess {
+  AccessProblem? now = AccessProblem.notAllowed;
+  AccessProblem? afterAsking;
+  int asked = 0;
+  final List<AccessProblem> settings = [];
+  int battery = 0;
+
+  @override
+  Future<AccessProblem?> check() async => now;
+  @override
+  Future<AccessProblem?> request() async {
+    asked++;
+    return now = afterAsking;
+  }
+
+  @override
+  Future<void> openSettings(AccessProblem problem) async =>
+      settings.add(problem);
+  @override
+  Future<void> openBatterySettings() async => battery++;
+}
+
+void main() {
+  late SamplePartnerRepository repo;
+  late FakeHost host;
+  late FakeAccess access;
+  late AppServices services;
+
+  AppServices build() =>
+      AppServices(repo, locationHost: host, locationAccess: access);
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    ScanScreen.cameraEnabled = false;
+    repo = instantRepository();
+    host = FakeHost();
+    access = FakeAccess();
+    services = build();
+  });
+
+  /// The same phone, app opened again. The login is still there.
+  Future<void> reopen() async {
+    services = build();
+    await services.session.restore();
+  }
+
+  group('without screens', () {
+    late Shipment trip;
+    setUp(() async {
+      access.now = null;
+      await services.session.signIn(driverEmail, 'x');
+      trip = await repo.getShipment(arriving);
+      await services.location.start(trip);
+    });
+
+    Shipment changed(ShipmentStatus status, {String? driver}) => Shipment(
+      id: trip.id,
+      code: trip.code,
+      goods: trip.goods,
+      packaging: trip.packaging,
+      status: status,
+      packages: trip.packages,
+      pickup: trip.pickup,
+      receiver: trip.receiver,
+      createdAt: trip.createdAt,
+      truckId: trip.truckId,
+      driverId: driver ?? trip.driverId,
+    );
+    Future<void> see(Shipment s) async {
+      services.shipments.changed(s);
+      await pumpEventQueue();
+    }
+
+    test('is saved, with the shipment in the notification', () async {
+      expect(host.running!.title, 'Sharing your location for ${trip.code}');
+      expect((await LocationShare.load())!.token, host.running!.token);
+      expect(services.location.isOnFor(trip.id), isTrue);
+    });
+
+    test('delivered, cancelled, at a hub or another driver: stops', () async {
+      for (final end in [
+        changed(ShipmentStatus.delivered),
+        changed(ShipmentStatus.cancelled),
+        changed(ShipmentStatus.atHub),
+        changed(ShipmentStatus.toReceiver, driver: 'someone-else'),
+      ]) {
+        await services.location.start(trip);
+        expect(host.running, isNotNull);
+        await see(changed(ShipmentStatus.toReceiver));
+        expect(host.running, isNotNull, reason: 'still on the way');
+        await see(end);
+        expect(host.running, isNull, reason: end.status.id);
+        expect(await LocationShare.load(), isNull);
+        expect(services.location.isOnFor(trip.id), isFalse);
+      }
+    });
+
+    test('two shipments on one truck: stops after the last', () async {
+      final token = host.running!.token;
+      final second = Shipment.fromJson({
+        'id': 'second',
+        'shipment_code': 'SHP-2',
+        'status': 'picked_up',
+        'truck_id': trip.truckId,
+        'driver_id': trip.driverId,
+        'created_at': '2026-12-23T00:00:00Z',
+      });
+      await services.location.start(second);
+      expect(host.running!.title, 'Sharing your location for 2 shipments');
+      expect(host.running!.token, token);
+      await see(changed(ShipmentStatus.delivered));
+      expect(host.running!.title, 'Sharing your location for SHP-2');
+    });
+
+    test('another truck: old points are never sent for the new one', () async {
+      final before = host.forgotten, token = host.running!.token;
+      await services.location.start(
+        Shipment.fromJson({
+          'id': arriving,
+          'shipment_code': 'SHP-3',
+          'status': 'picked_up',
+          'truck_id': 'other-truck',
+          'driver_id': trip.driverId,
+          'created_at': '2026-12-23T00:00:00Z',
+        }),
+      );
+      expect(host.forgotten, before + 1);
+      expect(host.running!.token, isNot(token));
+      expect(host.running!.shipments, {arriving: 'SHP-3'});
+    });
+
+    test('sign out stops it and leaves nothing behind', () async {
+      await services.session.signOut();
+      expect(host.running, isNull);
+      expect(await LocationShare.load(), isNull);
+      repo.offline = true;
+      await services.session.signIn(driverEmail, 'x');
+      expect(host.running, isNull);
+    });
+
+    test('app closed: goes on. Force stop or restart: starts again', () async {
+      await reopen();
+      expect(host.starts, 1, reason: 'the service was still running');
+      expect(services.location.wasStopped, isFalse);
+      host.running = null;
+      await reopen();
+      expect(host.running!.shipments.keys, [trip.id]);
+      expect(services.location.wasStopped, isTrue);
+    });
+
+    test('ended by the server while the app was closed: stays off', () async {
+      await LocationShare.forget();
+      host.running = null;
+      await services.location.resume();
+      expect(host.running, isNull);
+      expect(services.location.isOnFor(trip.id), isFalse);
+    });
+
+    test('another person signs in on this phone', () async {
+      await services.session.signIn(managerEmail, 'x');
+      expect(host.running, isNull);
+      expect(await LocationShare.load(), isNull);
+    });
+
+    test(
+      'permission taken away: says so, and goes on when it is back',
+      () async {
+        host.running = null;
+        access.now = AccessProblem.notAllowed;
+        await services.location.resume();
+        expect(services.location.problem, AccessProblem.notAllowed);
+        expect(host.running, isNull);
+        access.now = null;
+        await services.location.resume();
+        expect(services.location.problem, isNull);
+        expect(host.running, isNotNull);
+      },
+    );
+
+    test('the phone or server refuses to start', () async {
+      await services.session.signOut();
+      await services.session.signIn(driverEmail, 'x');
+      repo.offline = true;
+      await expectLater(
+        services.location.start(trip),
+        throwsA(isA<PartnerException>()),
+      );
+      expect(await LocationShare.load(), isNull);
+      repo.offline = false;
+      host.refuses = true;
+      await expectLater(
+        services.location.start(trip),
+        throwsA(isA<PartnerException>()),
+      );
+    });
+  });
+
+  group('on screen', () {
+    Future<void> tapText(WidgetTester tester, String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    /// Opens the job whose packages are all scanned and confirms the pickup.
+    Future<void> pickUp(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await repo.signIn(driverEmail, 'x');
+      await scanAll(repo, smallPickup, ScanStage.pickup);
+      final s = await repo.getShipment(smallPickup);
+      await tester.pumpWidget(PartnerApp(services: services));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('${s.code} ·'));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'Confirm pickup');
+    }
+
+    testWidgets('explains first, then the phone asks, then it runs', (t) async {
+      await pickUp(t);
+      expect(find.text('Share your location on this trip?'), findsOneWidget);
+      expect(find.textContaining('app is closed'), findsOneWidget);
+      expect(access.asked, 0);
+      await tapText(t, 'Continue');
+      expect(access.asked, 1);
+      expect(host.running!.shipments.keys, [smallPickup]);
+      expect(
+        find.textContaining('is shared with the customer'),
+        findsOneWidget,
+      );
+
+      host.tell(const TrackStatus(waiting: 9));
+      await t.pumpAndSettle();
+      expect(find.textContaining('No network.'), findsOneWidget);
+      host.tell(const TrackStatus(trouble: LocationTrouble.off));
+      await t.pumpAndSettle();
+      expect(find.textContaining('switched off on this phone'), findsOneWidget);
+      host.end();
+      await t.pumpAndSettle();
+      expect(find.text('Turn on'), findsOneWidget);
+    });
+
+    testWidgets('refused: the trip goes on, a red card stays', (t) async {
+      access.afterAsking = AccessProblem.notAllowed;
+      await pickUp(t);
+      await tapText(t, 'Go back');
+      expect(access.asked, 0);
+      expect(
+        (await repo.getShipment(smallPickup)).status,
+        ShipmentStatus.pickedUp,
+      );
+      await tapText(t, 'Turn on');
+      await tapText(t, 'Continue');
+      expect(access.asked, 1);
+      expect(host.running, isNull);
+      expect(find.textContaining('cannot see the truck'), findsOneWidget);
+      expect(find.text('Start trip to receiver'), findsOneWidget);
+    });
+
+    testWidgets('location off: starts on the way back from settings', (
+      t,
+    ) async {
+      access.now = AccessProblem.off;
+      await pickUp(t);
+      expect(find.text('Location is switched off'), findsOneWidget);
+      await tapText(t, 'Open settings');
+      expect(access.settings, [AccessProblem.off]);
+      expect(host.running, isNull);
+      access.now = null;
+      await services.location.resume();
+      await t.pumpAndSettle();
+      expect(host.running, isNotNull);
+    });
+
+    testWidgets('allowed already: no questions', (t) async {
+      access.now = null;
+      await pickUp(t);
+      expect(find.text('Go back'), findsNothing);
+      expect(host.running, isNotNull);
+    });
+  });
+}

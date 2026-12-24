@@ -1,65 +1,123 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/data/partner_exception.dart';
+import '../../core/data/partner_repository.dart';
 import '../../core/models/fleet.dart';
 import '../../core/models/weight_limits.dart';
 import '../../core/state/app_scope.dart';
-import '../../core/theme/inter.dart';
+import '../../core/utils/idempotency.dart';
+import '../../design/design.dart';
 import '../../shared/actions.dart';
 import '../../shared/widgets/paged_list_view.dart';
 import '../../shared/widgets/partner_widgets.dart';
+import '../auth/login_number.dart';
 import 'invite_driver_screen.dart';
+import 'truck_picture.dart';
 import 'truck_screen.dart';
+
+void _open(BuildContext context, Widget screen) => Navigator.of(
+  context,
+  rootNavigator: true,
+).push(MaterialPageRoute<void>(builder: (_) => screen));
 
 class FleetScreen extends StatelessWidget {
   const FleetScreen({super.key});
 
-  void _open(BuildContext context, Widget screen) => Navigator.of(
-    context,
-    rootNavigator: true,
-  ).push(MaterialPageRoute<void>(builder: (_) => screen));
-
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 2,
-    child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Fleet'),
-        bottom: const TabBar(
-          labelColor: AppColors.primaryAmber,
-          unselectedLabelColor: AppColors.white,
-          indicatorColor: AppColors.primaryAmber,
-          tabs: [
-            Tab(text: 'Trucks'),
-            Tab(text: 'Drivers'),
-          ],
+  Widget build(BuildContext context) => Scaffold(
+    body: FleetLoader(
+      builder: (_, state) => TruckList(
+        title: 'Fleet',
+        state: state,
+        header: F1Button.go(
+          'Add truck',
+          onPressed: () => _open(context, const TruckScreen()),
         ),
-      ),
-      body: FleetLoader(
-        builder: (_, state) => TabBarView(
-          children: [
-            TruckList(
-              state: state,
-              header: OutlinedButton.icon(
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Add truck'),
-                onPressed: () => _open(context, const TruckScreen()),
-              ),
-              onTap: (t) => _open(context, TruckScreen(truck: t)),
-            ),
-            DriverList(
-              state: state,
-              header: OutlinedButton.icon(
-                icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: const Text('Invite driver'),
-                onPressed: () => _open(context, const InviteDriverScreen()),
-              ),
-            ),
-          ],
-        ),
+        onTap: (t) => _open(context, TruckScreen(truck: t)),
       ),
     ),
+  );
+}
+
+class DriversScreen extends StatelessWidget {
+  const DriversScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: FleetLoader(
+      builder: (_, state) => DriverList(
+        title: 'Drivers',
+        state: state,
+        header: F1Button.go(
+          'Add driver',
+          onPressed: () => _open(context, const InviteDriverScreen()),
+        ),
+        onTap: AppScope.of(context).repository.hasPhoneLogin
+            ? (d) => _loginNumber(context, d)
+            : null,
+      ),
+    ),
+  );
+
+  Future<void> _loginNumber(BuildContext context, Driver driver) async {
+    final app = AppScope.of(context);
+    final saved = await showF1Sheet<bool>(
+      // Over the tabs, so that the keyboard has room.
+      Navigator.of(context, rootNavigator: true).context,
+      title: driver.name,
+      builder: (_) => _DriverLoginSheet(app.repository, driver.id),
+    );
+    if (saved != true) return;
+    app.fleetVersion.value++;
+    if (context.mounted) showMessage(context, 'Login number saved.');
+  }
+}
+
+/// The number a driver signs in with, once the server has told it.
+class _DriverLoginSheet extends StatefulWidget {
+  final PartnerRepository repository;
+  final String driverId;
+  const _DriverLoginSheet(this.repository, this.driverId);
+
+  @override
+  State<_DriverLoginSheet> createState() => _DriverLoginSheetState();
+}
+
+class _DriverLoginSheetState extends State<_DriverLoginSheet> {
+  late Future<DriverLogin> _login = _load();
+
+  Future<DriverLogin> _load() => widget.repository.driverLogin(widget.driverId);
+
+  Future<String?> _save(String? phone) async {
+    try {
+      await widget.repository.setDriverPhone(
+        driverId: widget.driverId,
+        phone: phone,
+        key: newKey(),
+      );
+      return null;
+    } on PartnerException catch (e) {
+      return e.message;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _login,
+    builder: (_, answer) => switch (answer) {
+      AsyncSnapshot(connectionState: != ConnectionState.done) =>
+        const LoadingCards(),
+      AsyncSnapshot(:final error?) => LoadFailed(
+        error,
+        onRetry: () => setState(() => _login = _load()),
+      ),
+      AsyncSnapshot(:final data) => LoginNumberForm(
+        number: data!.phone,
+        rests: data.phoneRests,
+        canRemove: data.email.isNotEmpty,
+        onSave: _save,
+      ),
+    },
   );
 }
 
@@ -99,10 +157,31 @@ class _FleetLoaderState extends State<FleetLoader> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  /// Home, Drivers and Fleet show the same list. When they need it at the same
+  /// moment, the server is asked once.
+  static final _shared =
+      Expando<({DateTime at, int version, Future<Fleet> fleet})>();
+
+  Future<Fleet> _ask({required bool fresh}) {
+    final last = _shared[_app];
+    final now = DateTime.now();
+    if (!fresh &&
+        last != null &&
+        last.version == _app.fleetVersion.value &&
+        now.difference(last.at) < const Duration(seconds: 10)) {
+      return last.fleet;
+    }
+    final fleet = _app.repository.fleet();
+    _shared[_app] = (at: now, version: _app.fleetVersion.value, fleet: fleet);
+    // A failed answer is not shared with the next screen.
+    fleet.then<void>((_) {}, onError: (_) => _shared[_app] = null);
+    return fleet;
+  }
+
+  Future<void> _load({bool fresh = false}) async {
     final load = ++_loads;
     try {
-      final fleet = await _app.repository.fleet();
+      final fleet = await _ask(fresh: fresh);
       if (!mounted || load != _loads) return;
       setState(() {
         _fleet = fleet;
@@ -114,8 +193,10 @@ class _FleetLoaderState extends State<FleetLoader> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      widget.builder(context, FleetState(_fleet, _error, _load));
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    FleetState(_fleet, _error, () => _load(fresh: true)),
+  );
 }
 
 String tripsText(int trips) => switch (trips) {
@@ -124,14 +205,19 @@ String tripsText(int trips) => switch (trips) {
   _ => '$trips active trips',
 };
 
+F1Status _use(int trips) => trips > 0 ? F1Status.pickedUp : F1Status.delivered;
+
 /// The company's trucks. With [onSelect] it is a picker of trucks in use.
 class TruckList extends StatelessWidget {
+  /// In a navy bar over the search box. Null inside a page with its own bar.
+  final String? title;
   final FleetState state;
   final Widget? header;
   final String? selectedId;
   final ValueChanged<Truck>? onSelect, onTap;
   const TruckList({
     super.key,
+    this.title,
     required this.state,
     this.header,
     this.selectedId,
@@ -141,10 +227,11 @@ class TruckList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _FleetList<Truck>(
+    title: title,
     state: state,
     header: header,
     hint: 'Search truck number',
-    emptyIcon: Icons.local_shipping_outlined,
+    emptyIcon: F1Icons.fullTruck,
     emptyTitle: 'No trucks found',
     items: [
       ...?state.fleet?.trucks.where((t) => t.isActive),
@@ -158,19 +245,19 @@ class TruckList extends StatelessWidget {
       if (onSelect == null) 'Not in use': (t) => !t.isActive,
     },
     row: (t) => _FleetRow(
-      icon: Icons.local_shipping_rounded,
-      title: t.number,
+      picture: TruckPicture(t.type),
+      plate: t.number,
+      title: truckTypeLabel(t.type),
       text: [
-        truckTypeLabel(t.type),
         t.hasRcWeights ? 'carries ${kg(t.capacityKg!)}' : 'RC weights missing',
         t.hasGps ? 'GPS fitted' : 'No GPS device',
       ].join(' · '),
-      status: t.isActive ? tripsText(t.activeTrips) : 'Not in use',
-      busy: t.activeTrips > 0,
+      status: t.isActive ? _use(t.activeTrips) : F1Status.cancelled,
+      statusLabel: t.isActive ? tripsText(t.activeTrips) : 'Not in use',
       selected: onSelect == null ? null : t.id == selectedId,
       onTap: () => (onSelect ?? onTap)?.call(t),
       trailing: onSelect == null
-          ? const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted)
+          ? const F1Icon(F1Icons.chevron, size: 18, color: F1Colors.ink3)
           : null,
     ),
   );
@@ -178,24 +265,29 @@ class TruckList extends StatelessWidget {
 
 /// The company's drivers. With [onSelect] it is a picker.
 class DriverList extends StatelessWidget {
+  /// In a navy bar over the search box. Null inside a page with its own bar.
+  final String? title;
   final FleetState state;
   final Widget? header;
   final String? selectedId;
-  final ValueChanged<Driver>? onSelect;
+  final ValueChanged<Driver>? onSelect, onTap;
   const DriverList({
     super.key,
+    this.title,
     required this.state,
     this.header,
     this.selectedId,
     this.onSelect,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) => _FleetList<Driver>(
+    title: title,
     state: state,
     header: header,
     hint: 'Search driver name',
-    emptyIcon: Icons.badge_outlined,
+    emptyIcon: F1Icons.driver,
     emptyTitle: 'No drivers found',
     items: [...?state.fleet?.drivers.where((d) => d.isActive)],
     nameOf: (d) => d.name,
@@ -205,18 +297,22 @@ class DriverList extends StatelessWidget {
       'On a trip': (d) => d.activeTrips > 0,
     },
     row: (d) => _FleetRow(
-      icon: Icons.person_rounded,
+      picture: F1Avatar(d.name, size: 44, navy: true),
       title: d.name,
       text: d.phone ?? 'No phone number',
-      status: tripsText(d.activeTrips),
-      busy: d.activeTrips > 0,
+      status: _use(d.activeTrips),
+      statusLabel: tripsText(d.activeTrips),
       selected: onSelect == null ? null : d.id == selectedId,
-      onTap: onSelect == null ? null : () => onSelect!(d),
+      onTap: switch (onSelect ?? onTap) {
+        null => null,
+        final tapped => () => tapped(d),
+      },
       trailing: onSelect == null && d.phone != null
-          ? IconButton(
-              tooltip: 'Call ${d.name}',
-              icon: const Icon(Icons.call_rounded),
-              onPressed: () => callPhone(context, d.phone!),
+          ? F1IconButton(
+              F1Icons.phone,
+              label: 'Call ${d.name}',
+              filled: F1Colors.navyTint,
+              onTap: () => callPhone(context, d.phone!),
             )
           : null,
     ),
@@ -224,10 +320,11 @@ class DriverList extends StatelessWidget {
 }
 
 class _FleetList<T> extends StatefulWidget {
+  final String? title;
   final FleetState state;
   final Widget? header;
   final String hint, emptyTitle;
-  final IconData emptyIcon;
+  final F1Icons emptyIcon;
   final List<T> items;
   final String Function(T) nameOf;
 
@@ -235,6 +332,7 @@ class _FleetList<T> extends StatefulWidget {
   final Map<String, bool Function(T)> filters;
   final Widget Function(T) row;
   const _FleetList({
+    required this.title,
     required this.state,
     required this.header,
     required this.hint,
@@ -250,13 +348,9 @@ class _FleetList<T> extends StatefulWidget {
   State<_FleetList<T>> createState() => _FleetListState<T>();
 }
 
-class _FleetListState<T> extends State<_FleetList<T>>
-    with AutomaticKeepAliveClientMixin {
+class _FleetListState<T> extends State<_FleetList<T>> {
   String _search = '';
   late String _filter = widget.filters.keys.first;
-
-  @override
-  bool get wantKeepAlive => true;
 
   /// "hr55ab1234" finds "HR 55 AB 1234".
   static String _plain(String text) =>
@@ -264,7 +358,6 @@ class _FleetListState<T> extends State<_FleetList<T>>
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final FleetState(:fleet, :error, :reload) = widget.state;
     final items = [
       for (final i in widget.items)
@@ -272,76 +365,76 @@ class _FleetListState<T> extends State<_FleetList<T>>
             _plain(widget.nameOf(i)).contains(_plain(_search)))
           i,
     ];
-    return Column(
+    final navy = widget.title != null;
+    final tools = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          padding: const EdgeInsets.symmetric(horizontal: F1Space.gutter),
           child: SearchField(
             hint: widget.hint,
             onChanged: (text) => setState(() => _search = text),
           ),
         ),
+        F1Chips<String>(
+          chips: [
+            for (final MapEntry(key: name, value: fits)
+                in widget.filters.entries)
+              (
+                value: name,
+                label: name,
+                // The whole fleet is loaded, so these are the real totals.
+                count: fleet == null ? null : widget.items.where(fits).length,
+              ),
+          ],
+          selected: _filter,
+          onNavy: navy,
+          onSelected: (name) => setState(() => _filter = name),
+        ),
+      ],
+    );
+    final top = [
+      // Scrolls away with the list, which needs the room between two bars.
+      if (!navy) _Kept(child: tools),
+      ?widget.header,
+      if (fleet != null && error != null)
+        Notice(
+          'Showing the last loaded list. ${messageOf(error)}',
+          kind: NoticeKind.warning,
+          actionLabel: 'Retry',
+          onAction: reload,
+        ),
+      if (fleet == null && error == null)
+        const LoadingCards()
+      else if (fleet == null)
+        LoadFailed(error!, onRetry: reload)
+      else if (items.isEmpty)
+        F1Empty(
+          icon: widget.emptyIcon,
+          title: widget.emptyTitle,
+          body: 'Try another filter or search.',
+        ),
+    ];
+    return Column(
+      children: [
+        if (navy) F1Header.bar(title: widget.title!, child: tools),
         Expanded(
           child: RefreshIndicator(
+            color: F1Colors.navy,
             onRefresh: reload,
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.all(16),
-              itemCount: items.length + 1,
+              padding: const EdgeInsets.fromLTRB(0, 16, 0, 12),
+              itemCount: top.length + items.length,
               itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: i > 0
-                    ? widget.row(items[i - 1])
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              for (final name in widget.filters.keys)
-                                ChoiceChip(
-                                  label: Text(name),
-                                  selected: name == _filter,
-                                  onSelected: (_) =>
-                                      setState(() => _filter = name),
-                                ),
-                            ],
-                          ),
-                          if (widget.header != null) ...[
-                            const SizedBox(height: 8),
-                            widget.header!,
-                          ],
-                          if (fleet != null && error != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Notice(
-                                'Showing the last loaded list. '
-                                '${messageOf(error)}',
-                                kind: NoticeKind.warning,
-                                actionLabel: 'Retry',
-                                onAction: reload,
-                              ),
-                            ),
-                          if (fleet == null && error == null)
-                            const Padding(
-                              padding: EdgeInsets.all(48),
-                              child: Center(child: CircularProgressIndicator()),
-                            )
-                          else if (fleet == null)
-                            CenterMessage(
-                              icon: Icons.cloud_off_rounded,
-                              title: 'Could not load',
-                              text: messageOf(error!),
-                              onRetry: reload,
-                            )
-                          else if (items.isEmpty)
-                            CenterMessage(
-                              icon: widget.emptyIcon,
-                              title: widget.emptyTitle,
-                            ),
-                        ],
-                      ),
+                padding: i == 0 && !navy
+                    ? const EdgeInsets.only(bottom: 16)
+                    : const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: i < top.length
+                    ? top[i]
+                    : widget.row(items[i - top.length]),
               ),
             ),
           ),
@@ -351,21 +444,43 @@ class _FleetListState<T> extends State<_FleetList<T>>
   }
 }
 
+/// Keeps the text in the search box while the box is scrolled out of sight.
+class _Kept extends StatefulWidget {
+  final Widget child;
+  const _Kept({required this.child});
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
 class _FleetRow extends StatelessWidget {
-  final IconData icon;
-  final String title, text, status;
-  final bool busy;
+  final Widget picture;
+  final String? plate;
+  final String title, text, statusLabel;
+  final F1Status status;
 
   /// Null when the row is not a choice.
   final bool? selected;
   final VoidCallback? onTap;
   final Widget? trailing;
   const _FleetRow({
-    required this.icon,
+    required this.picture,
+    this.plate,
     required this.title,
     required this.text,
     required this.status,
-    required this.busy,
+    required this.statusLabel,
     required this.selected,
     this.onTap,
     this.trailing,
@@ -376,39 +491,28 @@ class _FleetRow extends StatelessWidget {
     selected: selected,
     child: AppCard(
       onTap: onTap,
+      selected: selected ?? false,
       child: Row(
+        spacing: 12,
         children: [
-          Icon(icon, color: AppColors.primaryNavy),
-          const SizedBox(width: 14),
+          picture,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: inter(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  text,
-                  style: inter(fontSize: 13, color: AppColors.textSecondary),
-                ),
+                if (plate != null) ...[
+                  F1Plate(plate!),
+                  const SizedBox(height: 4),
+                ],
+                Text(title, style: F1Text.name),
+                Text(text, style: F1Text.sub),
                 const SizedBox(height: 6),
-                StatusBadge(
-                  label: status,
-                  color: busy
-                      ? const Color(0xFF92600A)
-                      : AppColors.textSecondary,
-                ),
+                F1Badge(status, label: statusLabel),
               ],
             ),
           ),
           ?trailing,
-          if (selected != null)
-            Icon(
-              selected! ? Icons.check_circle : Icons.circle_outlined,
-              color: selected! ? AppColors.primaryNavy : AppColors.textMuted,
-            ),
+          if (selected != null) F1Radio(selected: selected!),
         ],
       ),
     ),

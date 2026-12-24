@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 import '../models/account.dart';
 import '../models/fleet.dart';
 import '../models/package.dart';
@@ -22,6 +24,24 @@ abstract interface class PartnerRepository {
   Future<Account> signIn(String email, String password);
   Future<void> signOut();
 
+  /// Sends this person's notifications to the phone with [token], or stops.
+  Future<void> savePushPhone(String token);
+  Future<void> forgetPushPhone(String token);
+
+  /// Whether this build can also sign in with a mobile number, or with Google.
+  bool get hasPhoneLogin;
+  bool get hasGoogleLogin;
+
+  /// Sends a code by SMS to ten digits.
+  Future<void> sendPhoneCode(String number);
+
+  /// The code, once the phone has read it from the SMS by itself.
+  ValueListenable<String?> get readCode;
+  Future<Account> signInWithPhone(String code);
+
+  /// Null when the person closed the list of accounts.
+  Future<Account?> signInWithGoogle();
+
   /// Emails a code to someone who has no password yet, or forgot it.
   Future<void> sendPasswordCode(String email);
 
@@ -38,6 +58,11 @@ abstract interface class PartnerRepository {
   Future<List<Package>> listPackages(String shipmentId);
   Future<DashboardSummary> dashboardSummary();
   Future<TruckPosition?> truckPosition(String shipmentId);
+
+  /// Lets this phone report where the truck is while it carries the shipment.
+  /// Returns the token to report with. Asking again ends the earlier token.
+  Future<String> startLocationSharing(String shipmentId);
+  Future<void> stopLocationSharing();
 
   /// The manager's own trucks and drivers.
   Future<Fleet> fleet();
@@ -59,9 +84,23 @@ abstract interface class PartnerRepository {
     required bool active,
     required String key,
   });
+
+  /// The driver signs in with [email], with [phone] (ten digits), or with
+  /// either. Empty means not given.
   Future<void> inviteDriver({
     required String email,
+    String phone = '',
     required String fullName,
+    required String key,
+  });
+
+  /// How a driver of the manager's company signs in.
+  Future<DriverLogin> driverLogin(String driverId);
+
+  /// The ten digits the driver signs in with. Null takes the number away.
+  Future<void> setDriverPhone({
+    required String driverId,
+    required String? phone,
     required String key,
   });
 

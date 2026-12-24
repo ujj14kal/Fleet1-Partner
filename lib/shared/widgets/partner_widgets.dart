@@ -2,63 +2,142 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/config/app_config.dart';
-import '../../core/constants/app_colors.dart';
+import '../../core/data/partner_exception.dart';
 import '../../core/models/shipment.dart';
-import '../../core/theme/inter.dart';
+import '../../core/models/weight_limits.dart';
+import '../../design/design.dart';
 
 String formatDate(DateTime d) => DateFormat('d MMM yyyy').format(d.toLocal());
-String formatDateTime(DateTime d) =>
-    DateFormat('d MMM, hh:mm a').format(d.toLocal());
-String formatTime(DateTime d) => DateFormat('hh:mm a').format(d.toLocal());
+String formatDay(DateTime d) => DateFormat('d MMM').format(d.toLocal());
+String formatTime(DateTime d) =>
+    DateFormat('h:mm a').format(d.toLocal()).toLowerCase();
 
 void showMessage(BuildContext context, String text) =>
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    showF1Toast(context, text);
 
 /// Asks before an action goes ahead. True only when [action] was pressed.
+/// [danger] turns that button red.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
   required String text,
   required String action,
+  String stay = 'Go back',
+  bool danger = false,
 }) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(text),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Go back'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
+    await showF1Sheet<bool>(
+      // Above the tab bar as well.
+      Navigator.of(context, rootNavigator: true).context,
+      title: title,
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(text, style: F1Text.body.copyWith(color: F1Colors.ink2)),
+          const SizedBox(height: 20),
+          ButtonPair(
+            first: F1Button(
+              stay,
+              kind: F1ButtonKind.ghost,
+              onPressed: () => Navigator.pop(sheet, false),
+            ),
+            second: F1Button(
+              action,
+              kind: danger ? F1ButtonKind.dangerSolid : F1ButtonKind.main,
+              onPressed: () => Navigator.pop(sheet, true),
+            ),
           ),
         ],
       ),
     ) ??
     false;
 
+/// Two buttons side by side. With very large letters they stand on top of each
+/// other, so that no word is cut.
+class ButtonPair extends StatelessWidget {
+  final Widget first, second;
+  const ButtonPair({super.key, required this.first, required this.second});
+
+  @override
+  Widget build(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) > 21
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [second, first],
+        )
+      : Row(
+          spacing: 12,
+          children: [
+            Expanded(child: first),
+            Expanded(child: second),
+          ],
+        );
+}
+
+/// A navy title bar with the page under it. The back button shows by itself
+/// when there is a page to go back to.
+class PartnerPage extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+
+  /// Under the title, in the navy bar.
+  final Widget? header;
+  final Widget body;
+  final Widget? bottom;
+  const PartnerPage({
+    super.key,
+    required this.title,
+    required this.body,
+    this.subtitle,
+    this.header,
+    this.bottom,
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: F1Colors.background,
+    bottomNavigationBar: bottom,
+    body: Column(
+      children: [
+        F1Header.bar(
+          title: title,
+          subtitle: subtitle,
+          onBack: ModalRoute.canPopOf(context) ?? false
+              ? () => Navigator.maybePop(context)
+              : null,
+          child: header,
+        ),
+        Expanded(child: body),
+      ],
+    ),
+  );
+}
+
+/// One white card, which may be tapped.
 class AppCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final EdgeInsets padding;
+
+  /// Navy, thicker edge: this one is chosen.
+  final bool selected;
   const AppCard({
     super.key,
     required this.child,
     this.onTap,
     this.padding = const EdgeInsets.all(16),
+    this.selected = false,
   });
 
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.white,
+    color: F1Colors.surface,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: const BorderSide(color: AppColors.border),
+      borderRadius: F1Radius.card,
+      side: BorderSide(
+        color: selected ? F1Colors.navy : F1Colors.line,
+        width: selected ? 2 : 1,
+      ),
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -68,65 +147,29 @@ class AppCard extends StatelessWidget {
   );
 }
 
-class SectionLabel extends StatelessWidget {
-  final String text;
-  const SectionLabel(this.text, {super.key});
+/// Labels at the left and their values at the right, in one card.
+class Facts extends StatelessWidget {
+  final List<(String, String)> rows;
+  const Facts(this.rows, {super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(
-      text.toUpperCase(),
-      style: inter(
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        color: AppColors.textSecondary,
-        letterSpacing: 0.8,
-      ),
-    ),
+  Widget build(BuildContext context) => F1Panel(
+    padding: EdgeInsets.zero,
+    zones: [for (final (label, value) in rows) F1Fact(label, value)],
   );
 }
 
-/// Label on the left, value on the right.
-class InfoRow extends StatelessWidget {
-  final String label, value;
-  const InfoRow(this.label, this.value, {super.key});
+enum NoticeKind {
+  info(F1Colors.surface, F1Colors.line, F1Colors.navy),
+  warning(F1Colors.amberTint, F1Colors.amber, F1Colors.amberInk),
+  error(F1Colors.redTint, F1Colors.red, F1Colors.red),
+  success(F1Colors.greenTint, F1Colors.green, F1Colors.greenInk);
 
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: LayoutBuilder(
-      builder: (_, box) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // The label takes what it needs, at most half; the value gets the rest.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
-            child: Text(
-              label,
-              style: inter(fontSize: 13, color: AppColors.textSecondary),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+  final Color fill, edge, mark;
+  const NoticeKind(this.fill, this.edge, this.mark);
 }
 
-enum NoticeKind { info, warning, error, success }
-
+/// One or two sentences and at most one action, in the look of [F1Notice].
 class Notice extends StatelessWidget {
   final String text;
   final NoticeKind kind;
@@ -142,71 +185,55 @@ class Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, border, color, icon) = switch (kind) {
-      NoticeKind.info => (
-        AppColors.navyLight,
-        AppColors.borderMedium,
-        AppColors.primaryNavy,
-        Icons.info_outline_rounded,
-      ),
-      NoticeKind.warning => (
-        AppColors.amberLight,
-        AppColors.amberBorder,
-        AppColors.textPrimary,
-        Icons.warning_amber_rounded,
-      ),
-      NoticeKind.error => (
-        AppColors.redLight,
-        AppColors.redBorder,
-        AppColors.secondaryRed,
-        Icons.error_outline_rounded,
-      ),
-      NoticeKind.success => (
-        AppColors.greenLight,
-        AppColors.greenBorder,
-        AppColors.textPrimary,
-        Icons.check_circle_outline_rounded,
-      ),
-    };
-    // A long label goes under the text, a short one beside it.
-    final below = onAction != null && actionLabel!.length > 12;
     final action = onAction == null
         ? null
-        : TextButton(
-            onPressed: onAction,
-            style: below
-                ? TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    alignment: Alignment.centerLeft,
-                  )
-                : null,
-            child: Text(actionLabel!),
-          );
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  text,
-                  style: inter(fontSize: 13, height: 1.4, color: color),
-                ),
-                if (below) action!,
-              ],
+        : F1Link(actionLabel!, onTap: onAction);
+    // A long label goes under the text, a short one beside it.
+    final below = action != null && actionLabel!.length > 12;
+    return Semantics(
+      liveRegion: kind == NoticeKind.error,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(16, 12, 12, below ? 0 : 12),
+        decoration: BoxDecoration(
+          color: kind.fill,
+          borderRadius: F1Radius.md,
+          border: Border.all(color: kind.edge),
+        ),
+        child: Row(
+          crossAxisAlignment: below || action == null
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          children: [
+            F1Icon(
+              kind == NoticeKind.success ? F1Icons.check : F1Icons.alert,
+              size: 20,
+              color: kind.mark,
             ),
-          ),
-          if (!below) ?action,
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    text,
+                    style: F1Text.body.copyWith(
+                      fontSize: 14,
+                      height: 20 / 14,
+                      fontWeight: FontWeight.w500,
+                      color: kind == NoticeKind.error ? F1Colors.red : null,
+                    ),
+                  ),
+                  if (below)
+                    Transform.translate(
+                      offset: const Offset(-4, 0),
+                      child: action,
+                    ),
+                ],
+              ),
+            ),
+            if (!below && action != null) F1AtMost(share: .3, child: action),
+          ],
+        ),
       ),
     );
   }
@@ -229,83 +256,41 @@ class SampleNotice extends StatelessWidget {
       : const SizedBox.shrink();
 }
 
-/// Main button. Shows progress and ignores taps while [loading].
-class PrimaryButton extends StatelessWidget {
-  final String label;
-  final IconData? icon;
-  final bool loading;
-  final VoidCallback? onPressed;
-  const PrimaryButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.icon,
-    this.loading = false,
-  });
+/// Where [s] is on the five-step road, and the word for it.
+(F1Status, String) badgeOf(Shipment s) => s.needsTruck
+    ? (F1Status.booked, 'Needs a truck')
+    : switch (s.status) {
+        // Still at the hub, now with this transporter.
+        ShipmentStatus.handedOver => (F1Status.atHub, 'Handed over'),
+        _ => (F1Status.of(s.status.id), F1Status.of(s.status.id).label),
+      };
+
+class ShipmentBadge extends StatelessWidget {
+  final Shipment shipment;
+  const ShipmentBadge(this.shipment, {super.key});
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: ElevatedButton(
-      onPressed: loading ? null : onPressed,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (loading)
-            const Padding(
-              padding: EdgeInsets.only(right: 10),
-              child: SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else if (icon != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Icon(icon, size: 20),
-            ),
-          Flexible(
-            child: Text(
-              loading ? 'Sending…' : label,
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final (status, label) = badgeOf(shipment);
+    return F1Badge(status, label: label);
+  }
 }
 
-Color statusColor(ShipmentStatus s) => switch (s) {
-  ShipmentStatus.pending => AppColors.textSecondary,
-  ShipmentStatus.assigned || ShipmentStatus.atHub => const Color(0xFF1D4ED8),
-  ShipmentStatus.pickedUp ||
-  ShipmentStatus.handedOver => const Color(0xFF92600A),
-  ShipmentStatus.toTransporter ||
-  ShipmentStatus.toReceiver => const Color(0xFF6D28D9),
-  ShipmentStatus.delivered => const Color(0xFF047A3F),
-  ShipmentStatus.cancelled => AppColors.secondaryRed,
-};
-
-class StatusBadge extends StatelessWidget {
-  final String label;
-  final Color color;
-  const StatusBadge({super.key, required this.label, required this.color});
-  StatusBadge.of(Shipment s, {super.key})
-    : label = s.needsTruck ? 'Needs a truck' : s.status.label,
-      color = s.needsTruck ? const Color(0xFF92600A) : statusColor(s.status);
+/// The number plate and the driver's name, on one line when they fit.
+class TruckAndDriver extends StatelessWidget {
+  final Shipment shipment;
+  const TruckAndDriver(this.shipment, {super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(100),
-    ),
-    child: Text(
-      label,
-      style: inter(fontSize: 11, fontWeight: FontWeight.w700, color: color),
-    ),
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      if (shipment.truckNumber != null) F1Plate(shipment.truckNumber!),
+      if (shipment.driverName != null)
+        Text(shipment.driverName!, style: F1Text.sub),
+    ],
   );
 }
 
@@ -313,107 +298,91 @@ class StatusBadge extends StatelessWidget {
 class ShipmentCard extends StatelessWidget {
   final Shipment shipment;
   final VoidCallback onTap;
-  const ShipmentCard({super.key, required this.shipment, required this.onTap});
+
+  /// Between the words and the number plate.
+  final Widget? middle;
+
+  /// Under everything else: a button.
+  final Widget? foot;
+  const ShipmentCard({
+    super.key,
+    required this.shipment,
+    required this.onTap,
+    this.middle,
+    this.foot,
+  });
 
   @override
   Widget build(BuildContext context) {
     final s = shipment;
+    final facts = [
+      s.code,
+      s.goods,
+      '${s.packages} package${s.packages == 1 ? '' : 's'}',
+      if (s.weightKg != null) kg(s.weightKg!).replaceAll(' ', '\u00A0'),
+    ].join(' · ');
     return AppCard(
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
             children: [
-              Text(
-                s.code,
-                style: inter(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary,
+              Expanded(
+                child: F1Route(
+                  s.pickup.city,
+                  s.receiver.city,
+                  style: F1Text.name,
                 ),
               ),
-              StatusBadge.of(s),
+              F1AtMost(share: .4, child: ShipmentBadge(s)),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            s.route,
-            style: inter(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            [
-              s.goods,
-              '${s.packages} package${s.packages == 1 ? '' : 's'}',
-              if (s.truckNumber != null) s.truckNumber!,
-            ].join(' · '),
-            style: inter(fontSize: 13, color: AppColors.textSecondary),
-          ),
+          const SizedBox(height: 2),
+          Text(facts, style: F1Text.sub),
           if (s.pickupDate != null && s.status == ShipmentStatus.assigned)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'Pickup ${formatDate(s.pickupDate!)}',
-                style: inter(fontSize: 13, color: AppColors.textSecondary),
-              ),
-            ),
+            Text('Pickup ${formatDate(s.pickupDate!)}', style: F1Text.sub),
+          ?middle,
+          if (s.truckNumber != null || s.driverName != null) ...[
+            const SizedBox(height: 8),
+            TruckAndDriver(s),
+          ],
+          if (foot != null) ...[const SizedBox(height: 12), foot!],
         ],
       ),
     );
   }
 }
 
-/// Fills the space of a list or page that could not load, or is empty.
-class CenterMessage extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? text;
-  final VoidCallback? onRetry;
-  const CenterMessage({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.text,
-    this.onRetry,
-  });
+/// A page or list that could not load, with the reason.
+class LoadFailed extends StatelessWidget {
+  final Object error;
+  final VoidCallback onRetry;
+  const LoadFailed(this.error, {super.key, required this.onRetry});
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 44, color: AppColors.textMuted),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: inter(fontSize: 15, fontWeight: FontWeight.w700),
-          ),
-          if (text != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              text!,
-              textAlign: TextAlign.center,
-              style: inter(fontSize: 13, color: AppColors.textSecondary),
-            ),
-          ],
-          if (onRetry != null) ...[
-            const SizedBox(height: 16),
-            OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
-          ],
-        ],
-      ),
+  Widget build(BuildContext context) => F1LoadFailed(
+    title: 'Could not load',
+    body: messageOf(error),
+    onRetry: onRetry,
+  );
+}
+
+/// Grey cards that stand where a list or page will be.
+class LoadingCards extends StatelessWidget {
+  final List<double> heights;
+  const LoadingCards({super.key, this.heights = const [108, 108, 108]});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    child: Column(
+      spacing: 12,
+      children: [
+        for (final h in heights) F1Skeleton(height: h, radius: F1Radius.card),
+      ],
     ),
   );
 }

@@ -97,6 +97,25 @@ class Driver {
   );
 }
 
+/// How a driver signs in.
+class DriverLogin {
+  /// Empty when they have only a number.
+  final String email;
+
+  /// Ten digits.
+  final String? phone;
+
+  /// Nobody used [phone] for 90 days: it opens nothing until saved again.
+  final bool phoneRests;
+  const DriverLogin({this.email = '', this.phone, this.phoneRests = false});
+
+  factory DriverLogin.fromJson(Map<String, dynamic> j) => DriverLogin(
+    email: j['email'] as String? ?? '',
+    phone: (j['login_phone'] as String?)?.replaceFirst('+91', ''),
+    phoneRests: j['login_phone_rests'] == true,
+  );
+}
+
 /// Answer of `list_fleet`: the whole fleet of the manager's own company.
 class Fleet {
   final List<Truck> trucks;
@@ -125,7 +144,7 @@ class DashboardSummary {
   }
 }
 
-/// Last report from the GPS device fitted in the truck. Never the phone.
+/// Last report from the truck's GPS device, or from the driver's phone.
 class TruckPosition {
   final DateTime recordedAt;
   final double? speedKmh;

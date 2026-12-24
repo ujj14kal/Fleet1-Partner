@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/models/fleet.dart';
 import '../../core/models/weight_limits.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
+import '../../design/design.dart';
 import '../../shared/actions.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import 'fleet_screen.dart';
@@ -23,6 +23,9 @@ class _AssignScreenState extends State<AssignScreen> {
   final _assign = SendAction();
   Truck? _truck;
   Driver? _driver;
+
+  /// 0 shows the trucks, 1 the drivers.
+  int _step = 0;
 
   @override
   void dispose() {
@@ -76,9 +79,6 @@ class _AssignScreenState extends State<AssignScreen> {
     context.pop();
   }
 
-  static Widget _tab(String text) =>
-      Tab(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis));
-
   @override
   Widget build(BuildContext context) {
     final weight = AppScope.of(context).shipments[widget.shipmentId]?.weightKg;
@@ -89,82 +89,71 @@ class _AssignScreenState extends State<AssignScreen> {
     final refusal = truck != null && !truck.hasRcWeights
         ? missingRcText(truck)
         : tooHeavy;
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Choose truck and driver'),
-          bottom: TabBar(
-            labelColor: AppColors.primaryAmber,
-            unselectedLabelColor: AppColors.white,
-            indicatorColor: AppColors.primaryAmber,
-            tabs: [
-              _tab(_truck?.number ?? '1. Truck'),
-              _tab(_driver?.name ?? '2. Driver'),
-            ],
-          ),
+    return PartnerPage(
+      title: 'Choose truck and driver',
+      header: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: F1Space.gutter),
+        child: F1Segments(
+          labels: [_truck?.number ?? '1. Truck', _driver?.name ?? '2. Driver'],
+          index: _step,
+          onChanged: (i) => setState(() => _step = i),
         ),
-        body: FleetLoader(
-          builder: (context, state) => TabBarView(
-            children: [
-              TruckList(
-                state: state,
-                selectedId: _truck?.id,
-                onSelect: (t) {
-                  setState(() => _truck = t);
-                  if (_driver == null) {
-                    DefaultTabController.of(context).animateTo(1);
-                  }
-                },
-              ),
-              DriverList(
-                state: state,
-                selectedId: _driver?.id,
-                onSelect: (d) {
-                  setState(() => _driver = d);
-                  if (_truck == null) {
-                    DefaultTabController.of(context).animateTo(0);
-                  }
-                },
-              ),
-            ],
-          ),
+      ),
+      body: FleetLoader(
+        builder: (context, state) => IndexedStack(
+          index: _step,
+          children: [
+            TruckList(
+              state: state,
+              selectedId: _truck?.id,
+              onSelect: (t) => setState(() {
+                _truck = t;
+                if (_driver == null) _step = 1;
+              }),
+            ),
+            DriverList(
+              state: state,
+              selectedId: _driver?.id,
+              onSelect: (d) => setState(() {
+                _driver = d;
+                if (_truck == null) _step = 0;
+              }),
+            ),
+          ],
         ),
-        bottomNavigationBar: SafeArea(
-          minimum: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (refusal != null) ...[
-                Notice(
-                  refusal,
-                  kind: NoticeKind.error,
-                  actionLabel: tooHeavy == null ? null : weightRuleLabel,
-                  onAction: tooHeavy == null
-                      ? null
-                      : () => openWeightRule(context),
-                ),
-                const SizedBox(height: 10),
-              ],
-              ListenableBuilder(
-                listenable: _assign,
-                builder: (_, _) => PrimaryButton(
-                  label: _truck == null
-                      ? 'Choose a truck'
-                      : refusal != null
-                      ? 'Choose another truck'
-                      : _driver == null
-                      ? 'Choose a driver'
-                      : 'Assign to this shipment',
-                  loading: _assign.sending,
-                  onPressed:
-                      _truck == null || _driver == null || refusal != null
-                      ? null
-                      : _submit,
-                ),
+      ),
+      bottom: F1ActionBar(
+        action: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            if (refusal != null)
+              Notice(
+                refusal,
+                kind: NoticeKind.error,
+                actionLabel: tooHeavy == null ? null : weightRuleLabel,
+                onAction: tooHeavy == null
+                    ? null
+                    : () => openWeightRule(context),
               ),
-            ],
-          ),
+            ListenableBuilder(
+              listenable: _assign,
+              builder: (_, _) => F1Button(
+                _truck == null
+                    ? 'Choose a truck'
+                    : refusal != null
+                    ? 'Choose another truck'
+                    : _driver == null
+                    ? 'Choose a driver'
+                    : 'Assign to this shipment',
+                loading: _assign.sending,
+                onPressed: _truck == null || _driver == null || refusal != null
+                    ? null
+                    : _submit,
+              ),
+            ),
+          ],
         ),
       ),
     );
