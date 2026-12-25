@@ -105,6 +105,11 @@ void main() {
       SupabasePartnerRepository(client, proof: proof),
     );
     await tester.pumpWidget(PartnerApp(services: services));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.ensureVisible(find.text('Get started'));
+    await tester.pump();
+    await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     return services;
   }

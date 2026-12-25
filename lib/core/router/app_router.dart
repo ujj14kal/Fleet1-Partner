@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../design/design.dart';
 import '../../features/auth/set_password_screen.dart';
 import '../../features/auth/sign_in_screen.dart';
+import '../../features/auth/opening/opening.dart';
 import '../../features/driver/delivery_screen.dart';
 import '../../features/driver/jobs_screen.dart';
 import '../../features/driver/scan_screen.dart';
@@ -23,11 +24,18 @@ import '../utils/idempotency.dart';
 
 /// Sends each person to their own screens, and keeps them out of the others.
 /// This is for a clear screen only: the server enforces what each role may do.
-String? redirectFor(SessionStatus status, PartnerRole? role, String path) {
+String? redirectFor(
+  SessionStatus status,
+  PartnerRole? role,
+  String path, {
+  bool coldStart = true,
+}) {
   switch (status) {
     case SessionStatus.starting || SessionStatus.startFailed:
       return path == '/' ? null : '/';
     case SessionStatus.signedOut:
+      if (coldStart && path == '/') return '/intro';
+      if (coldStart && path == '/intro') return null;
       return path.startsWith('/login') ? null : '/login';
     case SessionStatus.signedIn:
       final (prefix, home) = role == PartnerRole.driver
@@ -56,16 +64,40 @@ List<GoRoute> _help(String home) => supportRoutes(home, (context) {
   );
 });
 
+GoRouterRedirect _redirect(Session session) {
+  // A restore can complete before the first frame. Keep this decision for
+  // this router's lifetime, including refreshes and later sign-outs.
+  var coldStart = true;
+  return (_, state) {
+    final path = state.uri.path;
+    if (session.status == SessionStatus.signedIn ||
+        (session.status == SessionStatus.signedOut &&
+            path.startsWith('/login'))) {
+      coldStart = false;
+    }
+    return redirectFor(
+      session.status,
+      session.account?.role,
+      path,
+      coldStart: coldStart,
+    );
+  };
+}
+
 GoRouter buildRouter(Session session) => GoRouter(
   initialLocation: '/',
   refreshListenable: session,
-  redirect: (_, state) =>
-      redirectFor(session.status, session.account?.role, state.uri.path),
+  redirect: _redirect(session),
   routes: [
-    GoRoute(path: '/', builder: (_, _) => const StartScreen()),
+    GoRoute(path: '/', pageBuilder: (_, _) => const OpeningPage(StartScreen())),
+    GoRoute(
+      path: '/intro',
+      pageBuilder: (_, _) => const OpeningPage(StartScreen(welcome: true)),
+    ),
     GoRoute(
       path: '/login',
-      builder: (_, _) => const SignInScreen(),
+      pageBuilder: (_, _) =>
+          const OpeningPage(StartScreen(login: SignInScreen())),
       routes: [
         GoRoute(path: 'password', builder: (_, _) => const SetPasswordScreen()),
       ],

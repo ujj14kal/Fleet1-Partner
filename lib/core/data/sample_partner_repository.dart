@@ -131,7 +131,7 @@ class SamplePartnerRepository implements PartnerRepository {
 
   @override
   Future<Account> signIn(String email, String password) async {
-    // Choosing a sample role needs no network.
+    // Sample accounts need no network.
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     return _account = switch (email) {
       managerEmail => const Account(
@@ -148,7 +148,7 @@ class SamplePartnerRepository implements PartnerRepository {
         organisationName: 'Sample Transport Co.',
         role: PartnerRole.driver,
       ),
-      _ => _fail(ErrorCode.notAllowed, 'Choose one of the sample roles.'),
+      _ => _fail(ErrorCode.notAllowed, 'Enter one of the sample email addresses.'),
     };
   }
 
@@ -175,7 +175,7 @@ class SamplePartnerRepository implements PartnerRepository {
   @override
   Future<void> forgetPushPhone(String token) async {}
 
-  // Sample mode shows a choice of roles instead of these.
+  // Sample accounts use email only.
   @override
   bool get hasPhoneLogin => true;
   @override

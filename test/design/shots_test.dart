@@ -59,14 +59,14 @@ void main() {
       }
 
       await settle();
-      if (!route.startsWith('/login')) {
+      if (route != '/intro' && !route.startsWith('/login')) {
         await services.session.signIn(
           route.startsWith('/d/') ? driverEmail : managerEmail,
           '',
         );
         await settle();
       }
-      final router = GoRouter.of(tester.element(find.byType(Scaffold).last));
+      final router = GoRouter.of(tester.element(find.byType(Navigator).first));
       if (route.contains('/shipment/')) {
         router.push(route);
       } else {

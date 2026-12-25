@@ -27,14 +27,17 @@ void main() {
     services = AppServices(repo);
   });
 
-  Future<void> start(WidgetTester tester, [String? role]) async {
+  Future<void> start(WidgetTester tester, [String? email]) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(PartnerApp(services: services));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
-    if (role == null) return;
-    await tester.tap(find.text(role));
+    if (email == null) return;
+    await services.session.signIn(email, 'sample');
     await tester.pumpAndSettle();
   }
 
@@ -83,15 +86,24 @@ void main() {
       expect(redirectFor(signedIn, driver, '/d/shipment/1'), isNull);
     });
 
-    testWidgets('sample mode labels itself and opens both roles', (t) async {
+    Future<void> signIn(WidgetTester t, String email) async {
+      await t.enterText(find.byType(TextField).first, email);
+      await t.enterText(find.byType(TextField).last, 'sample');
+      await tapText(t, 'Sign in');
+    }
+
+    testWidgets('sample login decides the role and sign out skips intro', (
+      t,
+    ) async {
       await start(t);
       expect(find.textContaining('Sample mode.'), findsOneWidget);
-      await tapText(t, 'Try as transporter manager');
+      await signIn(t, managerEmail);
       expect(find.text('Need a truck'), findsOneWidget);
       expect(find.text('Fleet'), findsOneWidget);
       await tapText(t, 'Profile');
       await tapText(t, 'Sign out');
-      await tapText(t, 'Try as driver');
+      expect(find.text('Get started'), findsNothing);
+      await signIn(t, driverEmail);
       expect(find.text('My jobs'), findsOneWidget);
       expect(find.text('Fleet'), findsNothing);
       expect(find.text('Today'), findsOneWidget);
@@ -101,7 +113,7 @@ void main() {
   testWidgets('manager assigns a truck and driver, then the driver sees it', (
     t,
   ) async {
-    await start(t, 'Try as transporter manager');
+    await start(t, managerEmail);
     await tapRoute(t, 'Delhi', 'Mumbai');
     await tapText(t, 'Choose truck and driver');
     await tapText(t, 'XX 00 AA 0002');
@@ -128,7 +140,7 @@ void main() {
   testWidgets('a free truck and driver are assigned without a question', (
     t,
   ) async {
-    await start(t, 'Try as transporter manager');
+    await start(t, managerEmail);
     await tapRoute(t, 'Delhi', 'Mumbai');
     await tapText(t, 'Choose truck and driver');
     await t.enterText(find.byType(TextField), '0006');
@@ -142,7 +154,7 @@ void main() {
   });
 
   testWidgets('at a hub the manager is told that operations decide', (t) async {
-    await start(t, 'Try as transporter manager');
+    await start(t, managerEmail);
     final home = t.element(find.text('Need a truck'));
     unawaited(GoRouter.of(home).push('/t/shipment/$atHub'));
     await t.pumpAndSettle();
@@ -154,7 +166,7 @@ void main() {
   testWidgets('manager adds, edits and stops a truck, invites a driver', (
     t,
   ) async {
-    await start(t, 'Try as transporter manager');
+    await start(t, managerEmail);
     await tapText(t, 'Fleet');
     await tapText(t, 'Add truck');
     await t.enterText(field('Truck number'), 'xx 00 zz 0009');
@@ -240,7 +252,7 @@ void main() {
   testWidgets('a manager changes the company name, never to nothing', (
     t,
   ) async {
-    await start(t, 'Try as transporter manager');
+    await start(t, managerEmail);
     await t.tap(find.text('Profile'));
     await t.pumpAndSettle();
     await tapText(t, 'Change company name');
@@ -253,7 +265,7 @@ void main() {
   });
 
   testWidgets('driver scans at pickup and confirms it', (t) async {
-    await start(t, 'Try as driver');
+    await start(t, driverEmail);
     await tapRoute(t, 'Gurugram', 'Jaipur');
     // The road to the pickup first, then the packages.
     expect(find.textContaining('Scan packages'), findsNothing);
@@ -301,7 +313,7 @@ void main() {
   });
 
   testWidgets('offline scans are shown as waiting and block pickup', (t) async {
-    await start(t, 'Try as driver');
+    await start(t, driverEmail);
     await tapRoute(t, 'Gurugram', 'Jaipur');
     await tapText(t, 'I am already at the pickup');
     await tapText(t, 'Scan packages at pickup (0 of 3)');
@@ -318,7 +330,7 @@ void main() {
   });
 
   testWidgets('delivery is shown only after the server accepts it', (t) async {
-    await start(t, 'Try as driver');
+    await start(t, driverEmail);
     await repo.requestDeliveryOtp(shipmentId: arriving, key: 'warm-up');
     await scanAll(repo, arriving, ScanStage.delivery);
     await tapRoute(t, 'Noida', 'Chandigarh');
@@ -350,7 +362,7 @@ void main() {
   });
 
   testWidgets('scrolling loads the next page', (t) async {
-    await start(t, 'Try as transporter manager');
+    await start(t, managerEmail);
     await tapOn(t, find.text('Assigned').last);
     await tapText(t, 'Delivered');
     final before = repo.calls;
@@ -369,7 +381,7 @@ void main() {
   });
 
   testWidgets('a driver searches jobs', (t) async {
-    await start(t, 'Try as driver');
+    await start(t, driverEmail);
     final all = await repo.listShipments(group: ShipmentGroup.active);
     expect(all.length, greaterThan(1));
     await t.enterText(find.byType(TextField), all.last.code);
@@ -383,7 +395,7 @@ void main() {
   });
 
   testWidgets('a manager filters trucks', (t) async {
-    await start(t, 'Try as transporter manager');
+    await start(t, managerEmail);
     await tapText(t, 'Fleet');
     final busy = (await repo.fleet()).trucks.where((x) => x.activeTrips > 0);
     await t.tap(find.widgetWithText(F1ChoicePill, 'On a trip'));
@@ -399,7 +411,7 @@ void main() {
   });
 
   testWidgets('home, drivers and fleet ask for the fleet once', (t) async {
-    await start(t, 'Try as transporter manager');
+    await start(t, managerEmail);
     await t.scrollUntilVisible(
       find.text('Trucks in use'),
       400,

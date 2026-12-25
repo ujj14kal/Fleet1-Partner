@@ -145,18 +145,16 @@ void main() {
           '${RegExp(r'(\w+\.dart:\d+)').firstMatch(d.toString())?.group(1)}',
         );
         final services = AppServices(LongNames());
-        await tester.pumpWidget(PartnerApp(services: services));
-        await tester.pumpAndSettle();
         if (role != null) {
-          final text = find.text(
-            role == manager ? 'Try as transporter manager' : 'Try as driver',
+          await services.repository.signIn(
+            role == manager ? managerEmail : driverEmail,
+            'sample',
           );
-          await tester.ensureVisible(text);
-          await tester.pumpAndSettle();
-          await tester.tap(text);
-          await tester.pumpAndSettle();
         }
-        GoRouter.of(tester.element(find.byType(Scaffold).last)).go(path);
+        await tester.pumpWidget(PartnerApp(services: services));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1200));
+        GoRouter.of(tester.element(find.byType(Navigator).first)).go(path);
         await tester.pumpAndSettle();
 
         final page = find.byWidgetPredicate(
