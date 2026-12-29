@@ -19,10 +19,19 @@ const _why =
 /// Starts sharing for [s], asking for whatever is missing. A refusal never
 /// stops the trip: the shipment then shows a card to turn it on later.
 /// False when the phone's settings were opened instead.
-Future<bool> shareLocation(BuildContext context, Shipment s) async {
+/// [wholeTruck]: for everything on the truck, after a step for many shipments.
+Future<bool> shareLocation(
+  BuildContext context,
+  Shipment s, {
+  bool wholeTruck = false,
+}) async {
   final location = AppScope.of(context).location;
   if (!location.available || !s.isFollowed) return true;
-  if (location.isOnFor(s.id) && location.problem == null) return true;
+  if (!wholeTruck &&
+      location.isOnFor(s.id, s.truckId) &&
+      location.problem == null) {
+    return true;
+  }
   try {
     var problem = await location.access.check();
     if (problem == AccessProblem.notAllowed) {
@@ -32,12 +41,12 @@ Future<bool> shareLocation(BuildContext context, Shipment s) async {
       if (problem == AccessProblem.notAllowed) return true;
     }
     if (problem == null) {
-      await location.start(s);
+      await location.start(s, wholeTruck: wholeTruck);
       return true;
     }
     // Only the settings can solve it. Sharing starts on the way back.
     if (!context.mounted || !await _explain(context, problem)) return true;
-    location.startAfterSettings(s);
+    location.startAfterSettings(s, wholeTruck: wholeTruck);
     await location.access.openSettings(problem);
     return false;
   } on PartnerException catch (e) {
@@ -73,7 +82,12 @@ Future<bool> _explain(BuildContext context, AccessProblem problem) => confirm(
 /// How the sharing for one shipment is going. Shown while the truck is at work for it.
 class LocationCard extends StatelessWidget {
   final Shipment shipment;
-  const LocationCard({super.key, required this.shipment});
+  final bool wholeTruck;
+  const LocationCard({
+    super.key,
+    required this.shipment,
+    this.wholeTruck = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +95,7 @@ class LocationCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: location,
       builder: (context, _) {
-        final on = location.isOnFor(shipment.id);
+        final on = location.isOnFor(shipment.id, shipment.truckId);
         if (!on || location.problem != null) {
           return Notice(
             on
@@ -90,7 +104,8 @@ class LocationCard extends StatelessWidget {
                       'shared.',
             kind: NoticeKind.error,
             actionLabel: 'Turn on',
-            onAction: () => shareLocation(context, shipment),
+            onAction: () =>
+                shareLocation(context, shipment, wholeTruck: wholeTruck),
           );
         }
         final waiting = location.status.waiting;

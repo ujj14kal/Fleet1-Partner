@@ -14,8 +14,9 @@ const atHub = 'sample-shipment-007';
 const someoneElses = 'sample-shipment-008';
 const handedToUs = 'sample-shipment-009'; // needs our truck and driver
 
-SamplePartnerRepository instantRepository() =>
-    SamplePartnerRepository(delay: Duration.zero);
+SamplePartnerRepository instantRepository({bool? many}) => many == null
+    ? SamplePartnerRepository(delay: Duration.zero)
+    : SamplePartnerRepository(delay: Duration.zero, many: many);
 
 /// What is printed under the QR, for example `ABCD-EFGH`.
 String printedCode(SamplePartnerRepository repository, String packageCode) {

@@ -14,6 +14,7 @@ import '../config/app_config.dart';
 import '../config/login_config.dart';
 import '../models/account.dart';
 import '../models/fleet.dart';
+import '../models/many.dart';
 import '../models/package.dart';
 import '../models/shipment.dart';
 import 'partner_exception.dart';
@@ -416,6 +417,64 @@ class SupabasePartnerRepository implements PartnerRepository {
       }),
     ),
   );
+
+  @override
+  Future<TruckWork> truckWork() async =>
+      TruckWork.fromJson(_map(await _rpc('list_truck_work')));
+
+  @override
+  Future<TruckLoad> previewLoad(
+    WorkFilter filter, {
+    required int count,
+    String? truckId,
+  }) async => TruckLoad.fromJson(
+    _map(
+      await _rpc('preview_truck_load', {
+        'p_filter': filter.toJson(),
+        'p_count': count,
+        'p_truck_id': truckId,
+      }),
+    ),
+  );
+
+  @override
+  Future<ManyAssigned> assignTruckToMany(
+    WorkFilter filter, {
+    required int count,
+    required String truckId,
+    required String driverId,
+    required String key,
+  }) async => ManyAssigned.fromJson(
+    _map(
+      await _rpc('assign_truck_to_many', {
+        'p_filter': filter.toJson(),
+        'p_count': count,
+        'p_truck_id': truckId,
+        'p_driver_id': driverId,
+        'p_key': key,
+      }),
+    ),
+  );
+
+  @override
+  Future<List<PickupRound>> pickupRounds() async =>
+      _list(await _rpc('list_pickup_rounds'), PickupRound.fromJson);
+
+  @override
+  Future<int> updatePickupRound({
+    required String roundId,
+    required RoundStep step,
+    required String key,
+  }) async =>
+      (_map(
+                await _rpc('update_pickup_round', {
+                  'p_shipment_id': roundId,
+                  'p_step': step.id,
+                  'p_key': key,
+                }),
+              )['done']
+              as num)
+          .toInt();
 
   @override
   Future<Shipment> updateStatus({

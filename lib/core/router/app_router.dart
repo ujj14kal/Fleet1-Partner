@@ -7,6 +7,7 @@ import '../../features/auth/sign_in_screen.dart';
 import '../../features/auth/opening/opening.dart';
 import '../../features/driver/delivery_screen.dart';
 import '../../features/driver/jobs_screen.dart';
+import '../../features/driver/pickup_screen.dart';
 import '../../features/driver/scan_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/shipment/shipment_screen.dart';
@@ -15,6 +16,7 @@ import '../../features/transporter/assign_screen.dart';
 import '../../features/transporter/assignments_screen.dart';
 import '../../features/transporter/fleet_screen.dart';
 import '../../features/transporter/home_screen.dart';
+import '../../features/transporter/many_assign_screen.dart';
 import '../data/partner_exception.dart';
 import '../models/account.dart';
 import '../models/shipment.dart';
@@ -46,10 +48,12 @@ String? redirectFor(
 }
 
 /// The server names a page without the role: `/shipment/<id>`, `/support/<id>`.
+/// News about many shipments opens `/assign` (manager) or `/pickup` (driver).
 String? newsPage(PartnerRole? role, String? route) =>
     role == null ||
         route == null ||
-        !route.startsWith(RegExp('/(shipment|support)/'))
+        !(route.startsWith(RegExp('/(shipment|support)/')) ||
+            route == (role == PartnerRole.driver ? '/pickup' : '/assign'))
     ? null
     : '${role == PartnerRole.driver ? '/d' : '/t'}$route';
 
@@ -130,6 +134,11 @@ GoRouter buildRouter(Session session) => GoRouter(
           builder: (_, s) => AssignScreen(shipmentId: s.pathParameters['id']!),
         ),
       ],
+    ),
+    GoRoute(path: '/t/assign', builder: (_, _) => const ManyAssignScreen()),
+    GoRoute(
+      path: '/d/pickup',
+      builder: (_, s) => PickupScreen(first: s.uri.queryParameters['first']),
     ),
     ..._help('/t'),
     ..._help('/d'),

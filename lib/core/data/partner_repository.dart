@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import '../../features/support/support.dart';
 import '../models/account.dart';
 import '../models/fleet.dart';
+import '../models/many.dart';
 import '../models/package.dart';
 import '../models/shipment.dart';
 
@@ -117,6 +118,37 @@ abstract interface class PartnerRepository {
     required String driverId,
     required String key,
   });
+
+  /// Shipments that wait for a truck, counted by city.
+  Future<TruckWork> truckWork();
+
+  /// The load of the first [count] of them, and whether [truckId] may carry it.
+  Future<TruckLoad> previewLoad(
+    WorkFilter filter, {
+    required int count,
+    String? truckId,
+  });
+
+  /// The oldest [count] of them, all or none: the server checks the whole load
+  /// against the truck's legal limit.
+  Future<ManyAssigned> assignTruckToMany(
+    WorkFilter filter, {
+    required int count,
+    required String truckId,
+    required String driverId,
+    required String key,
+  });
+
+  /// Where the driver loads, one line for each address and truck.
+  Future<List<PickupRound>> pickupRounds();
+
+  /// One step for a whole pickup. Returns for how many shipments.
+  Future<int> updatePickupRound({
+    required String roundId,
+    required RoundStep step,
+    required String key,
+  });
+
   Future<Shipment> updateStatus({
     required String shipmentId,
     required ShipmentStatus status,
