@@ -17,6 +17,12 @@ class TrackQueue {
   final List<TrackPoint> _unsaved = [];
   Future<void> _work = Future.value();
 
+  /// Sent points that are still in the file. Writing the file again for each
+  /// one costs battery. After a restart they are sent twice, which the server
+  /// ignores.
+  int _left = 0;
+  static const tidyEvery = 50;
+
   int get length => _points.length;
 
   /// Done when everything so far is in the file.
@@ -56,6 +62,9 @@ class TrackQueue {
 
   Future<void> remove(List<TrackPoint> points) {
     _points.removeWhere(points.toSet().contains);
+    _left += points.length;
+    if (_left < tidyEvery) return _work;
+    _left = 0;
     // Written beside the old file and then swapped, so it is never half there.
     return _then(() async {
       final next = File('${_file.path}.new');
@@ -68,6 +77,7 @@ class TrackQueue {
   Future<void> clear() {
     _points.clear();
     _unsaved.clear();
+    _left = 0;
     return _then(() async {
       if (await _file.exists()) await _file.delete();
     });

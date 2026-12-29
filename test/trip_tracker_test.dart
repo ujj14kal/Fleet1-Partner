@@ -61,6 +61,8 @@ void main() {
   late SendAnswer Function(String token) answer;
   late List<String> ended;
   late List<TrackStatus> told;
+  late List<Duration> pauses;
+  bool Function(TrackPoint p)? unreadable;
 
   /// Lets everything that is on its way finish.
   Future<void> settle() async {
@@ -75,7 +77,9 @@ void main() {
     queue: TrackQueue(file),
     source: source,
     send: (token, points) async {
-      final a = answer(token);
+      final a = points.any(unreadable ?? (_) => false)
+          ? const SendAnswer(SendOutcome.refused)
+          : answer(token);
       if (a.outcome == SendOutcome.taken) sent.add(points);
       return a;
     },
@@ -83,6 +87,7 @@ void main() {
     onStatus: told.add,
     now: () => now,
     random: _NoRandom(),
+    pause: (d) async => pauses.add(d),
   );
 
   setUp(() {
@@ -93,6 +98,8 @@ void main() {
     sent = [];
     ended = [];
     told = [];
+    pauses = [];
+    unreadable = null;
     answer = (_) => const SendAnswer(SendOutcome.taken);
     tracker = make();
   });
@@ -140,7 +147,7 @@ void main() {
     await tracker.start();
     await settle();
     expect(seconds(), [0, 10, 20, 30, 40, 50]);
-    expect(file.readAsStringSync(), isEmpty);
+    expect(tracker.queue.length, 0);
   });
 
   test(
@@ -160,6 +167,7 @@ void main() {
       tracker.tick();
       await settle();
       expect(sent.map((b) => b.length), [200, 200, 52]);
+      expect(pauses.length, 2, reason: 'not all at once');
     },
   );
 
@@ -203,6 +211,50 @@ void main() {
     answer = (_) => const SendAnswer(SendOutcome.taken);
     await hear(point(10, lat: 20.001));
     expect(seconds(), [10]);
+  });
+
+  test('one unreadable point costs only that point', () async {
+    final queue = TrackQueue(file);
+    for (var i = 0; i < 300; i++) {
+      await queue.add(point(i - 400));
+    }
+    unreadable = (p) => p.at == point(77 - 400).at;
+    now = _t0.add(const Duration(minutes: 3));
+    await tracker.start();
+    for (var i = 0; i < 20; i++) {
+      await settle();
+    }
+    expect(seconds(), [
+      for (var i = 0; i < 300; i++)
+        if (i != 77) i - 400,
+    ]);
+  });
+
+  test('a server in trouble is asked less and less often', () async {
+    var tries = 0;
+    answer = (_) {
+      tries++;
+      return const SendAnswer.busy();
+    };
+    await tracker.start();
+    await hear(point(0));
+    for (var s = 15; s <= 3600; s += 15) {
+      now = _t0.add(Duration(seconds: s));
+      tracker.tick();
+      await settle();
+    }
+    expect(tries, inInclusiveRange(15, 20), reason: 'not 120 in an hour');
+  });
+
+  test('queue: the file is written again only now and then', () async {
+    final queue = TrackQueue(file);
+    for (var i = 0; i < TrackQueue.tidyEvery; i++) {
+      await queue.add(point(i));
+      if (i < TrackQueue.tidyEvery - 1) await queue.remove(queue.first(1));
+    }
+    expect(file.readAsLinesSync().length, TrackQueue.tidyEvery);
+    await queue.remove(queue.first(1));
+    expect(file.readAsStringSync(), isEmpty);
   });
 
   test('stands still: asks less often and stays on one spot', () async {
@@ -334,7 +386,9 @@ void main() {
         SendOutcome.refused,
       );
       for (final code in [401, 404, 429, 500, 503]) {
-        expect(await of(code, ''), SendOutcome.later, reason: '$code');
+        final a = await ask((_) => http.Response('', code));
+        expect(a.outcome, SendOutcome.later, reason: '$code');
+        expect(a.busy, isTrue, reason: '$code');
       }
       expect(await of(200, 'a login page of some wifi'), SendOutcome.later);
       final busy = await ask(

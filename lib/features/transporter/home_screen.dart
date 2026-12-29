@@ -10,6 +10,7 @@ import '../../core/models/many.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../design/design.dart';
+import '../../shared/widgets/fresh_when_seen.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import 'fleet_screen.dart';
 
@@ -20,7 +21,11 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with FreshWhenSeen<HomeScreen> {
+  @override
+  void refresh() => _refresh();
+
   late final _app = AppScope.of(context);
   DashboardSummary? _summary;
 
@@ -33,14 +38,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _app.shipments.addListener(_onChanged);
-    _app.resumed.addListener(_refresh);
     _refresh();
   }
 
   @override
   void dispose() {
     _app.shipments.removeListener(_onChanged);
-    _app.resumed.removeListener(_refresh);
     super.dispose();
   }
 
