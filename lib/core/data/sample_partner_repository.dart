@@ -6,6 +6,7 @@ import '../../features/support/support.dart';
 import '../config/app_config.dart';
 import '../models/account.dart';
 import '../models/fleet.dart';
+import '../models/many.dart';
 import '../models/weight_limits.dart';
 import '../models/package.dart';
 import '../models/shipment.dart';
@@ -46,8 +47,9 @@ class SamplePartnerRepository implements PartnerRepository {
   SamplePartnerRepository({
     this.delay = const Duration(milliseconds: 250),
     DateTime Function()? now,
+    bool many = const bool.fromEnvironment('SAMPLE_MANY'),
   }) : _now = now ?? DateTime.now,
-       _data = _SampleData((now ?? DateTime.now)());
+       _data = _SampleData((now ?? DateTime.now)(), many: many);
 
   // ── Plumbing ────────────────────────────────────────────
 
@@ -148,7 +150,10 @@ class SamplePartnerRepository implements PartnerRepository {
         organisationName: 'Sample Transport Co.',
         role: PartnerRole.driver,
       ),
-      _ => _fail(ErrorCode.notAllowed, 'Enter one of the sample email addresses.'),
+      _ => _fail(
+        ErrorCode.notAllowed,
+        'Enter one of the sample email addresses.',
+      ),
     };
   }
 
@@ -485,6 +490,235 @@ class SamplePartnerRepository implements PartnerRepository {
       ..log(s.status, s.pickup.city, '${truck.number}, ${driver.name}', _now());
     return s.toShipment(full: true);
   });
+
+  // ── Hundreds at once ────────────────────────────────────
+
+  /// Without a truck, oldest first.
+  List<_SampleShipment> _work([WorkFilter filter = const WorkFilter()]) =>
+      _data.shipments
+          .where(
+            (s) =>
+                s.status.canAssignTruck &&
+                s.truck == null &&
+                (filter.pickupCity ?? s.pickup.city) == s.pickup.city &&
+                (filter.receiverCity ?? s.receiver.city) == s.receiver.city,
+          )
+          .toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  static double _weight(Iterable<_SampleShipment> all) =>
+      all.fold(0, (sum, s) => sum + s.weightKg);
+
+  /// Most shipments first.
+  static List<CityWork> _byCity(
+    List<_SampleShipment> all,
+    String Function(_SampleShipment) city, [
+    List<CityWork> Function(List<_SampleShipment>)? to,
+  ]) => [
+    for (final c in all.map(city).toSet())
+      if (all.where((s) => city(s) == c).toList() case final part)
+        CityWork(c, part.length, _weight(part), to?.call(part) ?? const []),
+  ]..sort((a, b) => b.count.compareTo(a.count));
+
+  Iterable<_SampleShipment> _ahead(String? truckId) => _data.shipments.where(
+    (s) => s.status.canAssignTruck && s.truck?.id == truckId && truckId != null,
+  );
+
+  @override
+  Future<TruckWork> truckWork() async {
+    await _reach();
+    _managerOnly();
+    final all = _work();
+    return TruckWork(
+      all.length,
+      _weight(all),
+      _byCity(
+        all,
+        (s) => s.pickup.city,
+        (part) => _byCity(part, (s) => s.receiver.city),
+      ),
+    );
+  }
+
+  @override
+  Future<TruckLoad> previewLoad(
+    WorkFilter filter, {
+    required int count,
+    String? truckId,
+  }) async {
+    await _reach();
+    _managerOnly();
+    final all = _work(filter);
+    final truck = _data.trucks.where((t) => t.id == truckId).firstOrNull;
+    final ahead = _ahead(truckId);
+    final capacity = truck?.capacityKg;
+    int? most;
+    if (capacity != null) {
+      var sum = _weight(ahead);
+      most = all
+          .take(500)
+          .takeWhile((s) => (sum += s.weightKg) <= capacity)
+          .length;
+    }
+    return TruckLoad(
+      available: all.length,
+      count: min(count, all.length),
+      weightKg: _weight(all.take(count)),
+      aheadCount: ahead.length,
+      aheadKg: _weight(ahead),
+      capacityKg: capacity,
+      needsRc: truck != null && !truck.hasRcWeights,
+      most: most,
+    );
+  }
+
+  @override
+  Future<ManyAssigned> assignTruckToMany(
+    WorkFilter filter, {
+    required int count,
+    required String truckId,
+    required String driverId,
+    required String key,
+  }) => _write(key, 'many|${filter.toJson()}|$count|$truckId|$driverId', () {
+    _managerOnly();
+    if (count < 1 || count > 500) _fail(ErrorCode.invalidInput);
+    final truck = _data.trucks
+        .where((t) => t.id == truckId && t.isActive)
+        .firstOrNull;
+    final driver = _data.drivers.where((d) => d.id == driverId).firstOrNull;
+    if (truck == null || driver == null) _fail(ErrorCode.notFound);
+    final chosen = _work(filter).take(count).toList();
+    if (chosen.isEmpty) _fail(ErrorCode.invalidStatus);
+    final ahead = _ahead(truckId).toList();
+    _checkLoad(
+      truck,
+      _weight(chosen) + _weight(ahead),
+      ahead.isEmpty
+          ? 'These ${chosen.length} shipments are'
+          : 'With the shipments already waiting for it, the load is',
+    );
+    for (final s in chosen) {
+      s
+        ..truck = truck
+        ..driver = driver
+        ..log(
+          s.status,
+          s.pickup.city,
+          'Truck ${truck.number} assigned',
+          _now(),
+        );
+    }
+    return ManyAssigned(chosen.length, _work().length, truck.number);
+  });
+
+  /// The driver's shipments at the same address, on the same truck.
+  Iterable<_SampleShipment> _round(_SampleShipment one) =>
+      _data.shipments.where(
+        (s) =>
+            _canSee(s) &&
+            s.truck?.id == one.truck?.id &&
+            s.pickup.city == one.pickup.city &&
+            s.pickup.address == one.pickup.address &&
+            (s.status == ShipmentStatus.assigned ||
+                s.status == ShipmentStatus.pickedUp),
+      );
+
+  void _driverOnly() {
+    if (_me.role != PartnerRole.driver) _fail(ErrorCode.notAllowed);
+  }
+
+  @override
+  Future<List<PickupRound>> pickupRounds() async {
+    await _reach();
+    _driverOnly();
+    final rounds = <PickupRound>[];
+    final seen = <String>{};
+    for (final one in _data.shipments.where(
+      (s) =>
+          _canSee(s) &&
+          (s.status == ShipmentStatus.assigned ||
+              s.status == ShipmentStatus.pickedUp),
+    )) {
+      if (seen.contains(one.id)) continue;
+      final all = _round(one).toList();
+      seen.addAll(all.map((s) => s.id));
+      final waiting = all
+          .where((s) => s.status == ShipmentStatus.assigned)
+          .toList();
+      rounds.add(
+        PickupRound(
+          id: one.id,
+          truckNumber: one.truck?.number ?? '',
+          contactName: one.pickup.name,
+          contactPhone: one.pickup.phone,
+          address: one.pickup.address,
+          city: one.pickup.city,
+          weightKg: _weight(all),
+          waiting: waiting.length,
+          ready: waiting.where((s) => s.pickedUp.length == s.packages).length,
+          loaded: all.length - waiting.length,
+          packages: waiting.fold(0, (sum, s) => sum + s.packages),
+          scanned: waiting.fold(0, (sum, s) => sum + s.pickedUp.length),
+          started: waiting.every((s) => s.pickupStartedAt != null),
+          reached: waiting.every((s) => s.reachedPickupAt != null),
+        ),
+      );
+    }
+    return rounds;
+  }
+
+  @override
+  Future<int> updatePickupRound({
+    required String roundId,
+    required RoundStep step,
+    required String key,
+  }) => _write(key, 'round|$roundId|${step.id}', () {
+    final one = _findMine(roundId);
+    final from = step == RoundStep.onTheWay
+        ? ShipmentStatus.pickedUp
+        : ShipmentStatus.assigned;
+    final all = _round(one)
+        .where(
+          (s) =>
+              s.status == from &&
+              switch (step) {
+                RoundStep.start => s.pickupStartedAt == null,
+                RoundStep.reached => s.reachedPickupAt == null,
+                RoundStep.pickedUp => s.pickedUp.length == s.packages,
+                RoundStep.onTheWay => true,
+              },
+        )
+        .toList();
+    if (all.isEmpty && step == RoundStep.pickedUp) {
+      _fail(
+        ErrorCode.invalidStatus,
+        'Scan every package of a shipment before its pickup.',
+      );
+    }
+    for (final s in all) {
+      switch (step) {
+        case RoundStep.start:
+          s.pickupStartedAt = _now();
+        case RoundStep.reached:
+          s
+            ..pickupStartedAt ??= _now()
+            ..reachedPickupAt = _now();
+        case RoundStep.pickedUp:
+          s.log(ShipmentStatus.pickedUp, s.pickup.city, '', _now());
+        case RoundStep.onTheWay:
+          s.log(ShipmentStatus.toReceiver, '', '', _now());
+      }
+    }
+    return all.length;
+  });
+
+  /// Labels of a pickup that are not scanned yet. For the sample tools only.
+  List<String> labelsOfRound(String roundId) => [
+    for (final s in _round(_find(roundId)))
+      if (s.status == ShipmentStatus.assigned)
+        for (var n = 1; n <= s.packages; n++)
+          if (!s.pickedUp.containsKey(n)) s.qrOf(n)!,
+  ];
 
   @override
   Future<Shipment> updateStatus({

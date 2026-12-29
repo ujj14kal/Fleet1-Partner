@@ -36,7 +36,7 @@ class LocationSharing extends ChangeNotifier {
   AccessProblem? _problem;
   bool _wasStopped = false;
   String? _userId;
-  Shipment? _wanted;
+  (Shipment, bool)? _wanted;
 
   /// Starting, stopping and coming back to the app happen one after another.
   Future<void>? _turn;
@@ -49,8 +49,13 @@ class LocationSharing extends ChangeNotifier {
   /// False on a computer and in tests that are not about this.
   bool get available => _host != null;
 
-  bool isOnFor(String shipmentId) =>
-      _share?.shipments.containsKey(shipmentId) ?? false;
+  /// [truckId]: the truck of that shipment.
+  bool isOnFor(String shipmentId, [String? truckId]) {
+    final share = _share;
+    if (share == null) return false;
+    return share.shipments.containsKey(shipmentId) ||
+        share.wholeTruck && truckId != null && share.truckId == truckId;
+  }
 
   TrackStatus get status => _status;
 
@@ -96,7 +101,7 @@ class LocationSharing extends ChangeNotifier {
       if (_share != null) {
         await _inTurn(_resume);
       } else if (wanted != null && await access.check() == null) {
-        await start(wanted);
+        await start(wanted.$1, wholeTruck: wanted.$2);
       }
     } on PartnerException {
       // The card on the shipment still says it is off.
@@ -104,7 +109,8 @@ class LocationSharing extends ChangeNotifier {
   }
 
   /// The person went to the settings to allow it.
-  void startAfterSettings(Shipment s) => _wanted = s;
+  void startAfterSettings(Shipment s, {bool wholeTruck = false}) =>
+      _wanted = (s, wholeTruck);
 
   Future<void> _resume() async {
     final host = _host!;
@@ -122,27 +128,38 @@ class LocationSharing extends ChangeNotifier {
 
   /// Starts for a shipment that is on the truck, or that it is driving to. The location must be allowed
   /// already. Throws [PartnerException] when the server cannot be reached or
-  /// refuses.
-  Future<void> start(Shipment s) => _inTurn(() => _start(s));
+  /// refuses. [wholeTruck]: for every shipment on that truck, until the server
+  /// says that the last one is delivered.
+  Future<void> start(Shipment s, {bool wholeTruck = false}) =>
+      _inTurn(() => _start(s, wholeTruck));
 
-  Future<void> _start(Shipment s) async {
+  Future<void> _start(Shipment s, bool wholeTruck) async {
     final host = _host, userId = _userId;
     if (host == null || userId == null) return;
 
     final old = _share;
     if (old != null && old.truckId == s.truckId && await host.isRunning) {
       // The same truck is already followed. One more shipment is on it.
-      _share = old.copyWith(shipments: {...old.shipments, s.id: s.code});
+      _share = old.copyWith(
+        shipments: {...old.shipments, s.id: s.code},
+        wholeTruck: wholeTruck || old.wholeTruck,
+      );
     } else {
       final token = await _repository.startLocationSharing(s.id);
       if (old == null || old.truckId != s.truckId) {
         if (old != null) await host.stop();
         await host.forgetPoints();
-        _share = LocationShare.of(s, userId: userId, token: token);
+        _share = LocationShare.of(
+          s,
+          userId: userId,
+          token: token,
+          wholeTruck: wholeTruck,
+        );
       } else {
         _share = old.copyWith(
           token: token,
           shipments: {...old.shipments, s.id: s.code},
+          wholeTruck: wholeTruck || old.wholeTruck,
         );
       }
       _status = const TrackStatus();
@@ -162,7 +179,8 @@ class LocationSharing extends ChangeNotifier {
 
   Future<void> _saw(Shipment s) async {
     final share = _share;
-    if (share == null || !share.shipments.containsKey(s.id)) return;
+    if (share == null || share.wholeTruck) return;
+    if (!share.shipments.containsKey(s.id)) return;
     if (s.isFollowed && s.driverId == share.userId) return;
     final left = {...share.shipments}..remove(s.id);
     if (left.isEmpty) return _stop();

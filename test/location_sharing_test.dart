@@ -114,6 +114,19 @@ void main() {
       await pumpEventQueue();
     }
 
+    test('for a whole truck it goes on until the server ends it', () async {
+      await services.location.start(trip, wholeTruck: true);
+      expect(services.location.isOnFor('another', trip.truckId), isTrue);
+      expect(services.location.isOnFor('another', 'other-truck'), isFalse);
+      // One of hundreds is delivered: the others still need the location.
+      await see(changed(ShipmentStatus.delivered));
+      expect(host.running, isNotNull);
+      await reopen();
+      expect(services.location.isOnFor('another', trip.truckId), isTrue);
+      host.end();
+      expect(services.location.isOnFor('another', trip.truckId), isFalse);
+    });
+
     test('is saved, with the shipment in the notification', () async {
       expect(host.running!.title, 'Sharing your location for ${trip.code}');
       expect((await LocationShare.load())!.token, host.running!.token);

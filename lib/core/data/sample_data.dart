@@ -121,7 +121,8 @@ class _SampleData {
 
   static String _three(int n) => n.toString().padLeft(3, '0');
 
-  _SampleData(this.now) {
+  /// [many]: 500 more shipments of one sender, 200 of them for the sample driver.
+  _SampleData(this.now, {bool many = false}) {
     _add('Delhi', 'Mumbai', 'Auto components', 20, 11000);
     _add('Pune', 'Bengaluru', 'Electronic parts', 8, 640);
 
@@ -231,6 +232,22 @@ class _SampleData {
           'Receiver code verified',
           done,
         );
+    }
+
+    if (!many) return;
+    for (var i = 0; i < 500; i++) {
+      final s = _add(
+        'Surat',
+        const ['Jaipur', 'Jaipur', 'Delhi', 'Indore', 'Pune'][i % 5],
+        const ['Shirts', 'Shoes', 'Kurtas'][i % 3],
+        i % 20 == 0 ? 2 : 1,
+        3 + i % 7,
+      );
+      if (i < 200) {
+        s
+          ..truck = trucks[2]
+          ..driver = drivers[0];
+      }
     }
   }
 
