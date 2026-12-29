@@ -5,6 +5,7 @@ import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/paged_list.dart';
 import '../../design/design.dart';
+import 'fresh_when_seen.dart';
 import 'paged_list_view.dart';
 import 'partner_widgets.dart';
 
@@ -34,7 +35,11 @@ class ShipmentList extends StatefulWidget {
   State<ShipmentList> createState() => _ShipmentListState();
 }
 
-class _ShipmentListState extends State<ShipmentList> {
+class _ShipmentListState extends State<ShipmentList>
+    with FreshWhenSeen<ShipmentList> {
+  @override
+  void refresh() => _list.refresh();
+
   late final _app = AppScope.of(context);
   late ShipmentGroup _group = widget.initial;
   String _search = '';
@@ -51,14 +56,12 @@ class _ShipmentListState extends State<ShipmentList> {
   void initState() {
     super.initState();
     _app.shipments.addListener(_onChanged);
-    _app.resumed.addListener(_list.refresh);
     _list.refresh();
   }
 
   @override
   void dispose() {
     _app.shipments.removeListener(_onChanged);
-    _app.resumed.removeListener(_list.refresh);
     _list.dispose();
     super.dispose();
   }

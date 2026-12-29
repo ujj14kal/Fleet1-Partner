@@ -8,6 +8,7 @@ import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
 import '../../design/design.dart';
 import '../../shared/actions.dart';
+import '../../shared/widgets/fresh_when_seen.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../driver/waiting_scans.dart';
 
@@ -18,20 +19,17 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with FreshWhenSeen<ProfileScreen> {
+  @override
+  void refresh() => _refresh();
+
   late final _app = AppScope.of(context);
 
   @override
   void initState() {
     super.initState();
     _refresh();
-    _app.resumed.addListener(_refresh);
-  }
-
-  @override
-  void dispose() {
-    _app.resumed.removeListener(_refresh);
-    super.dispose();
   }
 
   Future<void> _refresh() async {

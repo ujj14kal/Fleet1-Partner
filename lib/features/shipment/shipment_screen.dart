@@ -10,6 +10,7 @@ import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
 import '../../design/design.dart';
 import '../../shared/actions.dart';
+import '../../shared/widgets/fresh_when_seen.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../driver/location_card.dart';
 import '../support/support_screens.dart' show askAboutShipment;
@@ -24,7 +25,11 @@ class ShipmentScreen extends StatefulWidget {
   State<ShipmentScreen> createState() => _ShipmentScreenState();
 }
 
-class _ShipmentScreenState extends State<ShipmentScreen> {
+class _ShipmentScreenState extends State<ShipmentScreen>
+    with FreshWhenSeen<ShipmentScreen> {
+  @override
+  void refresh() => _load();
+
   late final _app = AppScope.of(context);
   late final PartnerRole _role = _app.session.account!.role;
   late Shipment? _shipment = _app.shipments[widget.id];
@@ -38,14 +43,12 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
   void initState() {
     super.initState();
     _app.scans.addListener(_onQueue);
-    _app.resumed.addListener(_load);
     _load();
   }
 
   @override
   void dispose() {
     _app.scans.removeListener(_onQueue);
-    _app.resumed.removeListener(_load);
     _pickup.dispose();
     _step.dispose();
     super.dispose();

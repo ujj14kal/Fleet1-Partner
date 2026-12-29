@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/app_config.dart';
+import 'core/config/secure_login.dart';
 import 'core/config/supabase_config.dart';
 import 'core/data/partner_repository.dart';
 import 'core/data/sample_partner_repository.dart';
@@ -26,6 +27,9 @@ Future<void> main() async {
     await Supabase.initialize(
       url: SupabaseConfig.url,
       anonKey: SupabaseConfig.anonKey,
+      authOptions: FlutterAuthClientOptions(
+        localStorage: SecureLogin(SupabaseConfig.url),
+      ),
     );
     repository = SupabasePartnerRepository(Supabase.instance.client);
   }
@@ -54,12 +58,14 @@ class _PartnerAppState extends State<PartnerApp> {
   // Coming back to the app is a good moment to send waiting scans and to look
   // for new jobs.
   late final _lifecycle = AppLifecycleListener(
+    // Also after a permission question or the notification bar.
     onResume: () {
       widget.services.scans.flush();
       widget.services.location.resume();
-      widget.services.resumed.value++;
       _startPush();
     },
+    // Only after the app was really away.
+    onShow: () => widget.services.resumed.value++,
   );
 
   void _startPush() {

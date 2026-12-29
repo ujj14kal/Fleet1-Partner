@@ -73,6 +73,13 @@ class SupabasePartnerRepository implements PartnerRepository {
         _ => e.message,
       });
     } on PostgrestException catch (e) {
+      if (e.code == 'PGRST301' || e.code == 'PGRST303') {
+        // Still "unknown", so that waiting scans are kept and tried again.
+        throw const PartnerException(
+          ErrorCode.unknown,
+          'Your login has expired. Please sign in again.',
+        );
+      }
       throw _refusal(e.message, e.details);
     } on FunctionException catch (e) {
       final body = e.details;

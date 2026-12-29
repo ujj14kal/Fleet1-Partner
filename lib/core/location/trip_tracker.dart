@@ -61,6 +61,7 @@ class TripTracker {
   final void Function(TrackStatus status) onStatus;
   final DateTime Function() _now;
   final Random _random;
+  final Future<void> Function(Duration) _pause;
 
   TripTracker({
     required this.token,
@@ -71,7 +72,9 @@ class TripTracker {
     required this.onStatus,
     DateTime Function()? now,
     Random? random,
+    Future<void> Function(Duration)? pause,
   }) : _now = now ?? DateTime.now,
+       _pause = pause ?? Future<void>.delayed,
        _random = random ?? Random();
 
   /// May change during the trip, when the driver loads another shipment.
@@ -88,6 +91,10 @@ class TripTracker {
   static const _firstRetry = Duration(seconds: 15);
   static const _longestRetry = Duration(seconds: 30);
 
+  /// When the server itself is in trouble, so that a whole fleet that knocks
+  /// again does not keep it down.
+  static const _longestBusy = Duration(minutes: 4);
+
   StreamSubscription<TrackPoint>? _listening;
   Pace pace = Pace.moving;
   LocationTrouble? _trouble;
@@ -101,6 +108,8 @@ class TripTracker {
   bool _sending = false, _stopped = false;
   DateTime? _retryAt;
   Duration _retry = _firstRetry;
+  int _size = batch; // points in the next request
+  int _unreadable = 0; // single points refused since the last good answer
 
   Future<void> start() async {
     await queue.open();
@@ -205,6 +214,17 @@ class TripTracker {
     unawaited(_flush());
   }
 
+  /// Up to half as long again, so that phones which lost the server together do
+  /// not all come back together.
+  void _waitLonger({required bool busy, Duration? asked}) {
+    final longest = busy ? _longestBusy : _longestRetry;
+    if (_retry > longest) _retry = longest;
+    _retryAt = _now().add((asked ?? _retry) * (1 + _random.nextDouble() / 2));
+    if (asked != null) return;
+    _retry *= 2;
+    if (_retry > longest) _retry = longest;
+  }
+
   /// Sends everything that waits, oldest first, one request at a time.
   Future<void> _flush() async {
     if (_sending) return;
@@ -213,26 +233,38 @@ class TripTracker {
       while (!_stopped && queue.length > 0) {
         final now = _now();
         if (_retryAt != null && now.isBefore(_retryAt!)) return;
-        final points = queue.first(batch), used = token;
+        final points = queue.first(_size), used = token;
         final answer = await send(used, points);
         if (_stopped) return;
         switch (answer.outcome) {
-          case SendOutcome.taken || SendOutcome.refused:
+          case SendOutcome.taken:
             _retryAt = null;
             _retry = _firstRetry;
-            if (answer.outcome == SendOutcome.taken) _sentAt = _now();
+            _unreadable = 0;
+            _size = min(batch, _size * 2);
+            _sentAt = _now();
             await queue.remove(points);
             _tell();
-          case SendOutcome.later:
-            // Up to half as long again, so that phones which lost the server
-            // together do not all come back together.
-            _retryAt = _now().add(
-              (answer.wait ?? _retry) * (1 + _random.nextDouble() / 2),
-            );
-            if (answer.wait == null) {
-              _retry *= 2;
-              if (_retry > _longestRetry) _retry = _longestRetry;
+            // A long wait without network is sent little by little: many trucks
+            // may be back at the same moment.
+            if (queue.length > 0 && points.length >= batch) {
+              await _pause(
+                const Duration(seconds: 1) * (1 + _random.nextDouble()),
+              );
             }
+          case SendOutcome.refused when points.length > 1:
+            // One bad point must not cost the good ones: look for it in halves.
+            _size = points.length ~/ 2;
+          case SendOutcome.refused:
+            await queue.remove(points);
+            _tell();
+            // Many in a row: something else is wrong, so do not hurry.
+            if (++_unreadable >= 3) {
+              _waitLonger(busy: true);
+              return;
+            }
+          case SendOutcome.later:
+            _waitLonger(busy: answer.busy, asked: answer.wait);
             _tell();
             return;
           case SendOutcome.ended:
