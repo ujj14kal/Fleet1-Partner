@@ -15,6 +15,7 @@ class _SampleShipment {
   final List<StatusUpdate> history = [];
   DeliveryProof? proof;
   DateTime? pickupStartedAt, reachedPickupAt, otpExpiresAt;
+  DateTime? outForDeliveryAt, failedAt;
   int otpAttempts = 0;
 
   /// Wrong label codes per package number, and until when it is blocked.
@@ -78,6 +79,7 @@ class _SampleShipment {
     createdAt: createdAt,
     pickupStartedAt: pickupStartedAt,
     reachedPickupAt: reachedPickupAt,
+    outForDeliveryAt: outForDeliveryAt,
     truckId: truck?.id,
     truckNumber: truck?.number,
     driverId: driver?.id,

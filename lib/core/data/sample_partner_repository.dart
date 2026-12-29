@@ -148,7 +148,10 @@ class SamplePartnerRepository implements PartnerRepository {
         organisationName: 'Sample Transport Co.',
         role: PartnerRole.driver,
       ),
-      _ => _fail(ErrorCode.notAllowed, 'Enter one of the sample email addresses.'),
+      _ => _fail(
+        ErrorCode.notAllowed,
+        'Enter one of the sample email addresses.',
+      ),
     };
   }
 
@@ -542,6 +545,56 @@ class SamplePartnerRepository implements PartnerRepository {
           _now(),
         );
     }
+    return s.toShipment(full: true);
+  });
+
+  @override
+  Future<Shipment> startFinalStretch({
+    required String shipmentId,
+    required String key,
+  }) => _write(key, 'final stretch|$shipmentId', () {
+    final s = _findMine(shipmentId);
+    if (s.status != ShipmentStatus.toReceiver) _fail(ErrorCode.invalidStatus);
+    if (s.outForDeliveryAt == null) {
+      s
+        ..outForDeliveryAt = _now()
+        ..log(s.status, '', 'Out for delivery', _now());
+    }
+    return s.toShipment(full: true);
+  });
+
+  @override
+  Future<Shipment> reportFailedDelivery({
+    required String shipmentId,
+    required FailedDelivery reason,
+    required String note,
+    required String key,
+  }) => _write(key, 'failed delivery|$shipmentId|${reason.id}|$note', () {
+    final s = _findMine(shipmentId);
+    if (s.status != ShipmentStatus.toReceiver) _fail(ErrorCode.invalidStatus);
+    if (reason == FailedDelivery.other && note.trim().isEmpty) {
+      _fail(ErrorCode.invalidInput, 'Write what happened.');
+    }
+    final last = s.failedAt;
+    if (last != null && _now().difference(last).inMinutes < 10) {
+      _fail(
+        ErrorCode.invalidStatus,
+        'You reported this a few minutes ago. You can report the next attempt '
+        'after 10 minutes.',
+      );
+    }
+    s
+      ..failedAt = _now()
+      ..outForDeliveryAt = null
+      ..log(
+        s.status,
+        '',
+        [
+          'Could not deliver: ${reason.label}',
+          if (note.isNotEmpty) note,
+        ].join('. '),
+        _now(),
+      );
     return s.toShipment(full: true);
   });
 

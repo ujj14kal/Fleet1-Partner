@@ -82,6 +82,30 @@ void main() {
     });
   });
 
+  test(
+    'the last stretch and a failed attempt are told to the server',
+    () async {
+      answer = (_) =>
+          json({...row, 'out_for_delivery_at': '2026-01-02T03:04:05+00:00'});
+      final s = await build().startFinalStretch(shipmentId: 's1', key: 'k');
+      expect(s.outForDeliveryAt, isNotNull);
+      expectRpc('start_final_stretch', {'p_shipment_id': 's1', 'p_key': 'k'});
+      requests.clear();
+      await build().reportFailedDelivery(
+        shipmentId: 's1',
+        reason: FailedDelivery.noAnswer,
+        note: '',
+        key: 'k2',
+      );
+      expectRpc('report_failed_delivery', {
+        'p_shipment_id': 's1',
+        'p_reason': 'no_answer',
+        'p_note': null,
+        'p_key': 'k2',
+      });
+    },
+  );
+
   test('list_shipments asks for one page after the cursor', () async {
     answer = (_) => json([row]);
     final page = await build().listShipments(

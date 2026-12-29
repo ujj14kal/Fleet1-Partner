@@ -452,6 +452,36 @@ class SupabasePartnerRepository implements PartnerRepository {
   );
 
   @override
+  Future<Shipment> startFinalStretch({
+    required String shipmentId,
+    required String key,
+  }) async => Shipment.fromJson(
+    _map(
+      await _rpc('start_final_stretch', {
+        'p_shipment_id': shipmentId,
+        'p_key': key,
+      }),
+    ),
+  );
+
+  @override
+  Future<Shipment> reportFailedDelivery({
+    required String shipmentId,
+    required FailedDelivery reason,
+    required String note,
+    required String key,
+  }) async => Shipment.fromJson(
+    _map(
+      await _rpc('report_failed_delivery', {
+        'p_shipment_id': shipmentId,
+        'p_reason': reason.id,
+        'p_note': note.isEmpty ? null : note,
+        'p_key': key,
+      }),
+    ),
+  );
+
+  @override
   Future<ScanResult> scanPackage({
     required String qr,
     required ScanStage stage,

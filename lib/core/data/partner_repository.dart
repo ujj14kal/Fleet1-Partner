@@ -131,6 +131,20 @@ abstract interface class PartnerRepository {
     required bool reached,
     required String key,
   });
+
+  /// The driver starts the last stretch to the receiver. The customer is told.
+  Future<Shipment> startFinalStretch({
+    required String shipmentId,
+    required String key,
+  });
+
+  /// Nobody took the goods. They stay with the driver, who can try again.
+  Future<Shipment> reportFailedDelivery({
+    required String shipmentId,
+    required FailedDelivery reason,
+    required String note,
+    required String key,
+  });
   Future<ScanResult> scanPackage({
     required String qr,
     required ScanStage stage,

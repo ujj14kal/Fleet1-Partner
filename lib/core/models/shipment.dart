@@ -61,6 +61,18 @@ enum ShipmentStatus {
       .toList();
 }
 
+/// Why nobody took the goods, as `report_failed_delivery` knows it.
+enum FailedDelivery {
+  receiverAbsent('receiver_absent', 'Receiver is not there'),
+  noAnswer('no_answer', 'Nobody answers the phone'),
+  refused('refused', 'Receiver refuses the goods'),
+  wrongAddress('wrong_address', 'The address is wrong'),
+  other('other', 'Another reason');
+
+  final String id, label;
+  const FailedDelivery(this.id, this.label);
+}
+
 enum ScanStage {
   pickup('pickup', 'Pickup'),
   delivery('delivery', 'Delivery');
@@ -150,6 +162,9 @@ class Shipment {
 
   /// When the driver set off to the pickup, and when they got there.
   final DateTime? pickupStartedAt, reachedPickupAt;
+
+  /// The last stretch has begun. Empty again after a failed attempt.
+  final DateTime? outForDeliveryAt;
   final String? truckId, truckNumber, driverId, driverName, driverPhone;
 
   // Only filled by get_shipment.
@@ -171,6 +186,7 @@ class Shipment {
     this.pickupDate,
     this.pickupStartedAt,
     this.reachedPickupAt,
+    this.outForDeliveryAt,
     this.truckId,
     this.truckNumber,
     this.driverId,
@@ -221,6 +237,7 @@ class Shipment {
       createdAt: DateTime.parse(j['created_at'] as String),
       pickupStartedAt: DateTime.tryParse(s('pickup_started_at')),
       reachedPickupAt: DateTime.tryParse(s('reached_pickup_at')),
+      outForDeliveryAt: DateTime.tryParse(s('out_for_delivery_at')),
       truckId: j['truck_id'] as String?,
       truckNumber: j['truck_number'] as String?,
       driverId: j['driver_id'] as String?,
