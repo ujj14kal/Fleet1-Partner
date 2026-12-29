@@ -10,7 +10,9 @@ import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
 import '../../design/design.dart';
 import '../../shared/actions.dart';
+import '../../shared/widgets/fresh_when_seen.dart';
 import '../../shared/widgets/partner_widgets.dart';
+import '../driver/failed_delivery.dart';
 import '../driver/location_card.dart';
 import '../support/support_screens.dart' show askAboutShipment;
 import 'status_sheet.dart';
@@ -24,7 +26,11 @@ class ShipmentScreen extends StatefulWidget {
   State<ShipmentScreen> createState() => _ShipmentScreenState();
 }
 
-class _ShipmentScreenState extends State<ShipmentScreen> {
+class _ShipmentScreenState extends State<ShipmentScreen>
+    with FreshWhenSeen<ShipmentScreen> {
+  @override
+  void refresh() => _load();
+
   late final _app = AppScope.of(context);
   late final PartnerRole _role = _app.session.account!.role;
   late Shipment? _shipment = _app.shipments[widget.id];
@@ -38,14 +44,12 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
   void initState() {
     super.initState();
     _app.scans.addListener(_onQueue);
-    _app.resumed.addListener(_load);
     _load();
   }
 
   @override
   void dispose() {
     _app.scans.removeListener(_onQueue);
-    _app.resumed.removeListener(_load);
     _pickup.dispose();
     _step.dispose();
     super.dispose();
@@ -160,6 +164,25 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
     _use(result);
     if (!await shareLocation(context, result) || !mounted) return;
     await navigateTo(context, s.receiver);
+  }
+
+  /// The customer hears that the goods come soon.
+  Future<void> _startFinalStretch(Shipment s) async {
+    final result = await attempt(
+      context,
+      () => _step.run(
+        '${s.id}|final stretch|${s.history.length}',
+        (key) => _app.repository.startFinalStretch(shipmentId: s.id, key: key),
+      ),
+      onStale: _load,
+    );
+    if (result != null && mounted) _use(result);
+  }
+
+  Future<void> _reportFailed(Shipment s) async {
+    final result = await reportFailedDelivery(context, s);
+    if (!mounted) return;
+    result == null ? await _load() : _use(result);
   }
 
   Future<void> _changeStatus(Shipment s, ShipmentStatus to) async {
@@ -421,12 +444,23 @@ class _ShipmentScreenState extends State<ShipmentScreen> {
         ScanStage.delivery,
         F1Button.go('Complete delivery', onPressed: () => _go('deliver')),
       ),
+      if (s.outForDeliveryAt == null && s.deliveredCount == 0)
+        ListenableBuilder(
+          listenable: _step,
+          builder: (_, _) => F1Button(
+            'Out for delivery',
+            kind: F1ButtonKind.ghost,
+            loading: _step.sending,
+            onPressed: () => _startFinalStretch(s),
+          ),
+        ),
       if (s.deliveredCount == 0)
         F1Button(
           'Open the map to the destination',
           kind: F1ButtonKind.ghost,
           onPressed: () => navigateTo(context, s.receiver),
         ),
+      F1Link('Could not deliver', onTap: () => _reportFailed(s)),
     ],
     _ => _statusButtons(s),
   };

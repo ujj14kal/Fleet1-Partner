@@ -12,6 +12,7 @@ import '../../design/design.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../../shared/widgets/shipment_loader.dart';
 import '../auth/auth_page.dart';
+import 'failed_delivery.dart';
 
 /// Receiver's code, name, remarks and photo. The shipment is shown as delivered
 /// only after the server has accepted all of it.
@@ -167,6 +168,15 @@ class _DeliveryFormState extends State<_DeliveryForm> {
     }
   }
 
+  /// Back to the shipment: the goods stay with the driver.
+  Future<void> _couldNotDeliver() async {
+    final result = await reportFailedDelivery(context, _shipment);
+    if (result == null || !mounted) return;
+    _app.shipments.changed(result);
+    showMessage(context, 'Reported. You can try again later.');
+    context.pop();
+  }
+
   void _accepted(Shipment s) {
     _app.shipments.changed(s);
     if (mounted) setState(() => _shipment = s);
@@ -253,6 +263,7 @@ class _DeliveryFormState extends State<_DeliveryForm> {
           children: [
             if (_error != null) Notice(_error!, kind: NoticeKind.error),
             F1Button('Complete delivery', loading: _busy, onPressed: _submit),
+            F1Link('Could not deliver', onTap: _busy ? null : _couldNotDeliver),
           ],
         ),
       ),

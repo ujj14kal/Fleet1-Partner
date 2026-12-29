@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:fleet1_driver/core/data/partner_exception.dart';
 import 'package:fleet1_driver/core/data/partner_repository.dart';
 import 'package:fleet1_driver/core/data/supabase_partner_repository.dart';
+import 'package:fleet1_driver/core/models/many.dart';
 import 'package:fleet1_driver/core/models/shipment.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -63,6 +64,109 @@ void main() {
     expect(jsonDecode(requests.single.body), body);
   }
 
+  test('one truck for many: what waits, the load, the assignment', () async {
+    answer = (_) => json({
+      'count': 500,
+      'weight': 2950.5,
+      'pickups': [
+        {
+          'city': 'Surat',
+          'count': 500,
+          'weight': 2950.5,
+          'cities': [
+            {'city': 'Jaipur', 'count': 200, 'weight': 1180},
+          ],
+        },
+      ],
+    });
+    final repo = build();
+    final work = await repo.truckWork();
+    expect((work.count, work.pickups.single.to.single.count), (500, 200));
+    expect(requests.single.url.path, endsWith('/list_truck_work'));
+
+    requests.clear();
+    answer = (_) => json({
+      'available': 200,
+      'count': 150,
+      'weight': 900,
+      'ahead_count': 2,
+      'ahead_weight': 8200,
+      'capacity_kg': 9000,
+      'needs_rc': false,
+      'most': 130,
+    });
+    const filter = WorkFilter(pickupCity: 'Surat', receiverCity: 'Jaipur');
+    final load = await repo.previewLoad(filter, count: 150, truckId: 't1');
+    expect((load.isTooHeavy, load.most), (true, 130));
+    expectRpc('preview_truck_load', {
+      'p_filter': {'pickup_city': 'Surat', 'receiver_city': 'Jaipur'},
+      'p_count': 150,
+      'p_truck_id': 't1',
+    });
+
+    requests.clear();
+    answer = (_) =>
+        json({'done': 130, 'weight': 780, 'truck_number': 'XX 1', 'left': 370});
+    final done = await repo.assignTruckToMany(
+      const WorkFilter(),
+      count: 130,
+      truckId: 't1',
+      driverId: 'd1',
+      key: 'k',
+    );
+    expect((done.done, done.left, done.truckNumber), (130, 370, 'XX 1'));
+    expectRpc('assign_truck_to_many', {
+      'p_filter': <String, dynamic>{},
+      'p_count': 130,
+      'p_truck_id': 't1',
+      'p_driver_id': 'd1',
+      'p_key': 'k',
+    });
+  });
+
+  test('a pickup of many: read, and one step for all', () async {
+    answer = (_) => json([
+      {
+        'id': 's1',
+        'truck_number': 'XX 1',
+        'pickup_contact_name': 'Sample Industries',
+        'pickup_contact_phone': '0000000002',
+        'pickup_address': 'Plot 12',
+        'pickup_city': 'Surat',
+        'pickup_pincode': null,
+        'weight': 1200,
+        'waiting': 0,
+        'ready': 0,
+        'loaded': 200,
+        // The server adds up nothing: null.
+        'packages': null,
+        'scanned': null,
+        'started': true,
+        'reached': true,
+      },
+    ]);
+    final repo = build();
+    final round = (await repo.pickupRounds()).single;
+    expect((round.shipments, round.packages, round.isFollowed), (200, 0, true));
+    expect(requests.single.url.path, endsWith('/list_pickup_rounds'));
+
+    requests.clear();
+    answer = (_) => json({'done': 200});
+    expect(
+      await repo.updatePickupRound(
+        roundId: 's1',
+        step: RoundStep.onTheWay,
+        key: 'k',
+      ),
+      200,
+    );
+    expectRpc('update_pickup_round', {
+      'p_shipment_id': 's1',
+      'p_step': 'on_the_way',
+      'p_key': 'k',
+    });
+  });
+
   test('the trip to the pickup is told to the server', () async {
     answer = (_) =>
         json({...row, 'pickup_started_at': '2026-01-02T03:04:05+00:00'});
@@ -81,6 +185,30 @@ void main() {
       'p_key': 'k',
     });
   });
+
+  test(
+    'the last stretch and a failed attempt are told to the server',
+    () async {
+      answer = (_) =>
+          json({...row, 'out_for_delivery_at': '2026-01-02T03:04:05+00:00'});
+      final s = await build().startFinalStretch(shipmentId: 's1', key: 'k');
+      expect(s.outForDeliveryAt, isNotNull);
+      expectRpc('start_final_stretch', {'p_shipment_id': 's1', 'p_key': 'k'});
+      requests.clear();
+      await build().reportFailedDelivery(
+        shipmentId: 's1',
+        reason: FailedDelivery.noAnswer,
+        note: '',
+        key: 'k2',
+      );
+      expectRpc('report_failed_delivery', {
+        'p_shipment_id': 's1',
+        'p_reason': 'no_answer',
+        'p_note': null,
+        'p_key': 'k2',
+      });
+    },
+  );
 
   test('list_shipments asks for one page after the cursor', () async {
     answer = (_) => json([row]);

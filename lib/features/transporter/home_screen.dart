@@ -6,9 +6,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/data/partner_exception.dart';
 import '../../core/models/fleet.dart';
+import '../../core/models/many.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../design/design.dart';
+import '../../shared/widgets/fresh_when_seen.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import 'fleet_screen.dart';
 
@@ -19,7 +21,11 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with FreshWhenSeen<HomeScreen> {
+  @override
+  void refresh() => _refresh();
+
   late final _app = AppScope.of(context);
   DashboardSummary? _summary;
 
@@ -32,14 +38,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _app.shipments.addListener(_onChanged);
-    _app.resumed.addListener(_refresh);
     _refresh();
   }
 
   @override
   void dispose() {
     _app.shipments.removeListener(_onChanged);
-    _app.resumed.removeListener(_refresh);
     super.dispose();
   }
 
@@ -199,6 +203,31 @@ class _HomeScreenState extends State<HomeScreen> {
             link: s.needsTruck > waiting.length ? 'See all' : null,
             onLink: () => context.go('/t/assignments'),
           ),
+          if (s.needsTruck > 1) ...[
+            AppCard(
+              onTap: () => context.push('/t/assign'),
+              child: Row(
+                spacing: 12,
+                children: [
+                  const F1Icon(F1Icons.fullTruck, color: F1Colors.navy),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('One truck for many', style: F1Text.name),
+                        Text(
+                          '${shipmentsText(s.needsTruck)} without a truck',
+                          style: F1Text.sub,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const F1Icon(F1Icons.chevron, size: 18, color: F1Colors.ink3),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           for (final x in waiting)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),

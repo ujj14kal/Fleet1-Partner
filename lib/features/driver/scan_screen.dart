@@ -22,6 +22,10 @@ class ScanScreen extends StatelessWidget {
   @visibleForTesting
   static bool cameraEnabled = true;
 
+  static Widget camera(ValueChanged<String> onCode) => cameraEnabled
+      ? ScanCamera(onCode: onCode)
+      : const ColoredBox(color: F1Colors.ink, child: SizedBox.expand());
+
   @override
   Widget build(BuildContext context) => ShipmentLoader(
     id: shipmentId,
@@ -103,15 +107,7 @@ class _ScanViewState extends State<_ScanView> {
       listenable: _session,
       builder: (context, _) => Column(
         children: [
-          Expanded(
-            flex: 2,
-            child: ScanScreen.cameraEnabled
-                ? ScanCamera(onCode: _scan)
-                : const ColoredBox(
-                    color: F1Colors.ink,
-                    child: SizedBox.expand(),
-                  ),
-          ),
+          Expanded(flex: 2, child: ScanScreen.camera(_scan)),
           Expanded(
             flex: 3,
             child: ListView(

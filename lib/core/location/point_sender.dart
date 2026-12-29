@@ -14,7 +14,7 @@ enum SendOutcome {
   /// No network, or the server is busy. Send the same points later.
   later,
 
-  /// The server cannot read these points. Sending them again will not help.
+  /// The server cannot read at least one of these points.
   refused,
 
   /// The goods are off this truck, or another phone took over.
@@ -26,7 +26,14 @@ class SendAnswer {
 
   /// How long the server asked to wait, with [SendOutcome.later].
   final Duration? wait;
-  const SendAnswer(this.outcome, [this.wait]);
+
+  /// The server was reached but is not well: overloaded, restarting or too slow.
+  final bool busy;
+  const SendAnswer(this.outcome, [this.wait]) : busy = false;
+  const SendAnswer.busy()
+    : outcome = SendOutcome.later,
+      wait = null,
+      busy = true;
 }
 
 typedef SendPoints =
@@ -57,13 +64,15 @@ class PointSender {
           )
           .timeout(const Duration(seconds: 15));
       if (r.statusCode == 400) return const SendAnswer(SendOutcome.refused);
-      if (r.statusCode != 200) return later;
+      if (r.statusCode != 200) return const SendAnswer.busy();
       final j = jsonDecode(r.body) as Map<String, dynamic>;
       if (j['active'] != true) return const SendAnswer(SendOutcome.ended);
       final wait = j['wait_seconds'] as num?;
       return wait == null
           ? const SendAnswer(SendOutcome.taken)
           : SendAnswer(SendOutcome.later, Duration(seconds: wait.toInt()));
+    } on TimeoutException {
+      return const SendAnswer.busy();
     } catch (_) {
       return later;
     }

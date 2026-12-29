@@ -20,7 +20,7 @@ class TruckPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Image.asset(
-    'assets/images/${_file(type)}.png',
+    'assets/images/${_file(type)}.webp',
     width: width,
     // Kept in memory at the size it is shown, not at the size of the file.
     cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).round(),

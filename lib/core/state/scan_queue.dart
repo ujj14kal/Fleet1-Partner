@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -80,6 +81,7 @@ class ScanQueue extends ChangeNotifier {
   bool _sending = false;
   Timer? _retry;
   Duration _nextRetry = _firstRetry;
+  final _random = Random();
   final _results = StreamController<(QueuedScan, ScanResult)>.broadcast();
 
   int get waitingCount => _waiting.length;
@@ -210,7 +212,8 @@ class ScanQueue extends ChangeNotifier {
     if (_userId == null) return;
     if (_userId != user) return flush();
     if (_waiting.isNotEmpty) {
-      _retry = Timer(_nextRetry, flush);
+      // Up to half as long again, so that phones do not all come back together.
+      _retry = Timer(_nextRetry * (1 + _random.nextDouble() / 2), flush);
       final doubled = _nextRetry * 2;
       _nextRetry = doubled > _longestRetry ? _longestRetry : doubled;
     }

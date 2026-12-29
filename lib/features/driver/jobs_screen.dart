@@ -6,6 +6,7 @@ import '../../core/state/app_scope.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../../shared/widgets/shipment_list.dart';
 import 'location_card.dart';
+import 'pickup_screen.dart';
 import 'waiting_scans.dart';
 
 class JobsScreen extends StatelessWidget {
@@ -26,6 +27,7 @@ class JobsScreen extends StatelessWidget {
           const SampleNotice(),
           WaitingScans(queue: AppScope.of(context).scans),
           const LocationProblemNotice(),
+          const PickupRoundCards(),
         ],
       ),
       todayFirst: true,

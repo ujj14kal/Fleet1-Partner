@@ -329,6 +329,44 @@ void main() {
     expect(find.text('Confirm pickup'), findsOneWidget);
   });
 
+  testWidgets('the last stretch, a failed attempt and another try', (t) async {
+    await start(t, driverEmail);
+    await tapRoute(t, 'Noida', 'Chandigarh');
+    await tapText(t, 'Out for delivery');
+    expect((await repo.getShipment(arriving)).outForDeliveryAt, isNotNull);
+    expect(button('Out for delivery'), findsNothing);
+
+    await tapText(t, 'Could not deliver');
+    await tapText(t, 'Another reason');
+    await tapText(t, 'Send');
+    expect(find.text('Write what happened.'), findsOneWidget);
+    await t.enterText(field('What happened?'), 'The road is closed');
+    await tapText(t, 'Send');
+    final after = await repo.getShipment(arriving);
+    expect(
+      [after.status, after.outForDeliveryAt],
+      [ShipmentStatus.toReceiver, null],
+    );
+    expect(after.history.last.note, contains('The road is closed'));
+    // The driver can signal the next try.
+    expect(button('Out for delivery'), findsOneWidget);
+  });
+
+  testWidgets('a failed attempt from the delivery form', (t) async {
+    await start(t, driverEmail);
+    await scanAll(repo, arriving, ScanStage.delivery);
+    await tapRoute(t, 'Noida', 'Chandigarh');
+    await tapOn(t, button('Complete delivery'));
+    await tapText(t, 'Could not deliver');
+    await tapText(t, 'Receiver refuses the goods');
+    await tapText(t, 'Send');
+    expect(find.text('Shipment details'), findsOneWidget);
+    expect(
+      (await repo.getShipment(arriving)).history.last.note,
+      contains('refuses'),
+    );
+  });
+
   testWidgets('delivery is shown only after the server accepts it', (t) async {
     await start(t, driverEmail);
     await repo.requestDeliveryOtp(shipmentId: arriving, key: 'warm-up');

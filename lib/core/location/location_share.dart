@@ -13,27 +13,42 @@ class LocationShare {
   /// Shipment id and code of everything on the truck.
   final Map<String, String> shipments;
 
+  /// Shared for everything this truck carries, after a pickup of many. Only the
+  /// server knows when the last one is delivered, and ends it then.
+  final bool wholeTruck;
+
   const LocationShare({
     required this.userId,
     required this.token,
     required this.shipments,
     this.truckId,
+    this.wholeTruck = false,
   });
 
-  LocationShare.of(Shipment s, {required this.userId, required this.token})
-    : truckId = s.truckId,
-      shipments = {s.id: s.code};
+  LocationShare.of(
+    Shipment s, {
+    required this.userId,
+    required this.token,
+    this.wholeTruck = false,
+  }) : truckId = s.truckId,
+       shipments = {s.id: s.code};
 
-  LocationShare copyWith({String? token, Map<String, String>? shipments}) =>
-      LocationShare(
-        userId: userId,
-        truckId: truckId,
-        token: token ?? this.token,
-        shipments: shipments ?? this.shipments,
-      );
+  LocationShare copyWith({
+    String? token,
+    Map<String, String>? shipments,
+    bool? wholeTruck,
+  }) => LocationShare(
+    userId: userId,
+    truckId: truckId,
+    token: token ?? this.token,
+    shipments: shipments ?? this.shipments,
+    wholeTruck: wholeTruck ?? this.wholeTruck,
+  );
 
   /// The title of the notification that stays while sharing.
-  String get title => shipments.length == 1
+  String get title => wholeTruck
+      ? 'Sharing your location for the shipments on your truck'
+      : shipments.length == 1
       ? 'Sharing your location for ${shipments.values.first}'
       : 'Sharing your location for ${shipments.length} shipments';
 
@@ -50,6 +65,7 @@ class LocationShare {
         token: j['token'] as String,
         truckId: j['truck_id'] as String?,
         shipments: Map<String, String>.from(j['shipments'] as Map),
+        wholeTruck: j['whole_truck'] as bool? ?? false,
       );
     } catch (_) {
       return null;
@@ -64,6 +80,7 @@ class LocationShare {
           'token': token,
           'truck_id': truckId,
           'shipments': shipments,
+          'whole_truck': wholeTruck,
         }),
       );
 
