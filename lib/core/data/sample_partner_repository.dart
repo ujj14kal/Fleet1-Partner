@@ -303,11 +303,11 @@ class SamplePartnerRepository implements PartnerRepository {
     if (_me.role != PartnerRole.manager) _fail(ErrorCode.notAllowed);
   }
 
-  @override
-  Future<Fleet> fleet() async {
+  /// The whole sample fleet.
+  Future<({List<Truck> trucks, List<Driver> drivers})> fleet() async {
     await _reach();
     _managerOnly();
-    return Fleet(
+    return (
       trucks: _data.trucks.map(_withTrips).toList(),
       drivers: [
         for (final d in _data.drivers)
@@ -318,6 +318,78 @@ class SamplePartnerRepository implements PartnerRepository {
             activeTrips: _trips((s) => s.driverId == d.id),
           ),
       ],
+    );
+  }
+
+  @override
+  Future<FleetPage<Truck>> listTrucks({
+    FleetUse use = FleetUse.all,
+    String search = '',
+    bool active = false,
+    String? after,
+  }) async {
+    final all = (await fleet()).trucks;
+    return _fleetPage(
+      [
+        ...all.where((t) => t.isActive),
+        if (!active) ...all.where((t) => !t.isActive),
+      ],
+      (t) => (id: t.id, name: t.number, on: t.isActive, trips: t.activeTrips),
+      use,
+      search,
+      after,
+    );
+  }
+
+  @override
+  Future<FleetPage<Driver>> listDrivers({
+    FleetUse use = FleetUse.all,
+    String search = '',
+    String? after,
+  }) async => _fleetPage(
+    [...(await fleet()).drivers.where((d) => d.isActive)],
+    (d) => (id: d.id, name: d.name, on: true, trips: d.activeTrips),
+    use,
+    search,
+    after,
+  );
+
+  @override
+  Future<FleetCounts> truckCounts() async =>
+      (await listTrucks(active: true)).counts!;
+
+  static FleetPage<T> _fleetPage<T>(
+    List<T> all,
+    ({String id, String name, bool on, int trips}) Function(T) of,
+    FleetUse use,
+    String search,
+    String? after,
+  ) {
+    // "hr55ab1234" finds "HR 55 AB 1234".
+    String plain(String text) =>
+        text.toLowerCase().replaceAll(RegExp(r'[\s\-]'), '');
+    bool fits(T row, FleetUse use) => switch (use) {
+      FleetUse.all => true,
+      FleetUse.free => of(row).on && of(row).trips == 0,
+      FleetUse.busy => of(row).trips > 0,
+      FleetUse.unused => !of(row).on,
+    };
+    final start = all.indexWhere((row) => of(row).id == after) + 1;
+    return FleetPage(
+      all
+          .skip(start)
+          .where(
+            (row) =>
+                fits(row, use) && plain(of(row).name).contains(plain(search)),
+          )
+          .take(AppConfig.pageSize)
+          .toList(),
+      after != null
+          ? null
+          : FleetCounts({
+              for (final use in FleetUse.values)
+                use: all.where((row) => fits(row, use)).length,
+            }),
     );
   }
 

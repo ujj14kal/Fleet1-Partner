@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fleet1_driver/core/data/sample_partner_repository.dart';
+import 'package:fleet1_driver/core/models/fleet.dart';
 import 'package:fleet1_driver/core/models/account.dart';
 import 'package:fleet1_driver/core/models/shipment.dart';
 import 'package:fleet1_driver/core/router/app_router.dart';
@@ -448,21 +449,44 @@ void main() {
     expect(find.text('No trucks found'), findsOneWidget);
   });
 
-  testWidgets('home, drivers and fleet ask for the fleet once', (t) async {
+  testWidgets('a large fleet comes page by page', (t) async {
     await start(t, managerEmail);
-    await t.scrollUntilVisible(
-      find.text('Trucks in use'),
-      400,
-      scrollable: find.byType(Scrollable).first,
-    );
-    final before = repo.calls;
-    await tapText(t, 'Drivers');
+    final all = (await repo.fleet()).trucks;
+    expect(all.length, greaterThan(20));
     await tapText(t, 'Fleet');
-    expect(find.text('XX 00 AA 0001'), findsOneWidget);
-    expect(repo.calls, before);
-    // Pulling the list down always asks again.
-    await t.fling(find.text('XX 00 AA 0001'), const Offset(0, 500), 1000);
     await t.pumpAndSettle();
-    expect(repo.calls, before + 1);
+    final before = repo.calls;
+    final list = find.byType(Scrollable).last;
+    await t.scrollUntilVisible(
+      find.text(all.last.number),
+      300,
+      scrollable: list,
+    );
+    expect(repo.calls, before + 1, reason: 'one more page');
+    // The search asks the server, not only the rows on screen.
+    await t.enterText(
+      find.byType(TextField),
+      all.last.number.replaceAll(' ', '').toLowerCase(),
+    );
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect(find.text(all.last.number), findsOneWidget);
+    expect(find.text(all.first.number), findsNothing);
+    expect(repo.calls, before + 2);
+  });
+
+  test('sample pages hold every truck once', () async {
+    await repo.signIn(managerEmail, '');
+    final all = (await repo.fleet()).trucks;
+    final first = await repo.listTrucks();
+    final next = await repo.listTrucks(after: first.rows.last.id);
+    expect(first.counts![FleetUse.all], all.length);
+    expect(next.counts, isNull);
+    expect(
+      {
+        for (final x in [...first.rows, ...next.rows]) x.id,
+      },
+      {for (final x in all) x.id},
+    );
   });
 }

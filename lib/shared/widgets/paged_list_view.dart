@@ -13,6 +13,9 @@ class PagedListView<T> extends StatelessWidget {
   final String emptyTitle, emptyText;
   final Widget? header;
 
+  /// Over the whole width, on top of [header]: a search box in the list.
+  final Widget? above;
+
   /// Optional heading shown above an item when it starts a new group.
   final String? Function(T? previous, T item)? groupTitle;
 
@@ -27,6 +30,7 @@ class PagedListView<T> extends StatelessWidget {
     required this.emptyTitle,
     required this.emptyText,
     this.header,
+    this.above,
     this.groupTitle,
     this.arrange,
   });
@@ -49,17 +53,17 @@ class PagedListView<T> extends StatelessWidget {
         child: ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          padding: EdgeInsets.fromLTRB(0, above == null ? 20 : 16, 0, 24),
           itemCount: items.length + 2,
           itemBuilder: (context, i) {
             if (i == 0) return _top(instead);
-            if (i == items.length + 1) return _bottom();
+            if (i == items.length + 1) return _side(_bottom());
             // Four rows before the end, so scrolling does not have to wait.
             if (i > items.length - 4) _loadNext();
             final item = items[i - 1];
             final title = groupTitle?.call(i == 1 ? null : items[i - 2], item);
             return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -82,19 +86,28 @@ class PagedListView<T> extends StatelessWidget {
   Widget _top(Widget? instead) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ?header,
+      if (above != null)
+        Padding(padding: const EdgeInsets.only(bottom: 16), child: above),
+      if (header != null) _side(header!),
       if (instead == null && list.error != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Notice(
-            'Showing the last loaded list. ${messageOf(list.error!)}',
-            kind: NoticeKind.warning,
-            actionLabel: 'Retry',
-            onAction: list.refresh,
+        _side(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Notice(
+              'Showing the last loaded list. ${messageOf(list.error!)}',
+              kind: NoticeKind.warning,
+              actionLabel: 'Retry',
+              onAction: list.refresh,
+            ),
           ),
         ),
-      ?instead,
+      if (instead != null) _side(instead),
     ],
+  );
+
+  static Widget _side(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: child,
   );
 
   void _loadNext() {

@@ -116,11 +116,36 @@ class DriverLogin {
   );
 }
 
-/// Answer of `list_fleet`: the whole fleet of the manager's own company.
-class Fleet {
-  final List<Truck> trucks;
-  final List<Driver> drivers;
-  const Fleet({required this.trucks, required this.drivers});
+/// The filters over the trucks and the drivers.
+enum FleetUse {
+  all('All'),
+  free('Free'),
+  busy('On a trip'),
+  unused('Not in use');
+
+  final String label;
+  const FleetUse(this.label);
+}
+
+/// How many trucks or drivers each filter shows, counted by the server.
+class FleetCounts {
+  final Map<FleetUse, int> _of;
+  const FleetCounts(this._of);
+
+  FleetCounts.fromJson(Map<String, dynamic> j)
+    : _of = {
+        for (final use in FleetUse.values)
+          use: (j[use.name] as num?)?.toInt() ?? 0,
+      };
+
+  int operator [](FleetUse use) => _of[use] ?? 0;
+}
+
+/// One page of trucks or drivers. The first page also brings the totals.
+class FleetPage<T> {
+  final List<T> rows;
+  final FleetCounts? counts;
+  const FleetPage(this.rows, [this.counts]);
 }
 
 /// Counts for the manager's home screen, calculated by the server.

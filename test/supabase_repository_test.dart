@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:fleet1_driver/core/data/partner_exception.dart';
 import 'package:fleet1_driver/core/data/partner_repository.dart';
 import 'package:fleet1_driver/core/data/supabase_partner_repository.dart';
+import 'package:fleet1_driver/core/models/fleet.dart';
 import 'package:fleet1_driver/core/models/many.dart';
 import 'package:fleet1_driver/core/models/shipment.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -365,9 +366,9 @@ void main() {
     expect(s.pickedUpCount, 3);
   });
 
-  test('list_fleet', () async {
+  test('list_fleet_page', () async {
     answer = (_) => json({
-      'trucks': [
+      'rows': [
         {
           'id': 't1',
           'truck_number': 'XX 1',
@@ -378,14 +379,32 @@ void main() {
           'active_trips': 2,
         },
       ],
-      'drivers': [
+      'counts': {'all': 9, 'free': 4, 'busy': 3, 'unused': 2},
+    });
+    final page = await build().listTrucks(use: FleetUse.busy, search: 'xx');
+    expect(page.rows.single.activeTrips, 2);
+    expect(
+      [for (final use in FleetUse.values) page.counts![use]],
+      [9, 4, 3, 2],
+    );
+    expect(requests.single.url.path, '/rest/v1/rpc/list_fleet_page');
+    expect(jsonDecode(requests.single.body), {
+      'p_what': 'trucks',
+      'p_use': 'busy',
+      'p_search': 'xx',
+      'p_active': false,
+      'p_after': null,
+      'p_limit': 20,
+    });
+    answer = (_) => json({
+      'rows': [
         {'id': 'd1', 'full_name': 'D', 'phone': null, 'active_trips': 0},
       ],
+      'counts': null,
     });
-    final fleet = await build().fleet();
-    expect(fleet.trucks.single.activeTrips, 2);
-    expect(fleet.drivers.single.name, 'D');
-    expect(requests.single.url.path, '/rest/v1/rpc/list_fleet');
+    final next = await build().listDrivers(after: 'd0');
+    expect((next.rows.single.name, next.counts), ('D', null));
+    expect(jsonDecode(requests.last.body), containsPair('p_after', 'd0'));
   });
 
   test('save_truck and set_truck_active', () async {

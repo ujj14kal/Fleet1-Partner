@@ -72,8 +72,24 @@ abstract interface class PartnerRepository {
   /// A new name for the manager's company. FLEET1 and customers see it too.
   Future<void> renameCompany({required String name, required String key});
 
-  /// The manager's own trucks and drivers.
-  Future<Fleet> fleet();
+  /// The manager's own trucks, `AppConfig.pageSize` at a time, starting after
+  /// the truck with the id [after]. [active] leaves out those not in use.
+  Future<FleetPage<Truck>> listTrucks({
+    FleetUse use,
+    String search,
+    bool active,
+    String? after,
+  });
+
+  /// The same for the manager's own drivers.
+  Future<FleetPage<Driver>> listDrivers({
+    FleetUse use,
+    String search,
+    String? after,
+  });
+
+  /// Only the totals of the trucks.
+  Future<FleetCounts> truckCounts();
 
   /// Adds a truck, or changes the one with [id].
   Future<Truck> saveTruck({

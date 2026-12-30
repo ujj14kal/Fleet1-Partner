@@ -322,11 +322,54 @@ class SupabasePartnerRepository implements PartnerRepository {
   Future<void> stopLocationSharing() => _rpc('stop_location_sharing');
 
   @override
-  Future<Fleet> fleet() async {
-    final data = _map(await _rpc('list_fleet'));
-    return Fleet(
-      trucks: _list(data['trucks'], Truck.fromJson),
-      drivers: _list(data['drivers'], Driver.fromJson),
+  Future<FleetPage<Truck>> listTrucks({
+    FleetUse use = FleetUse.all,
+    String search = '',
+    bool active = false,
+    String? after,
+  }) => _fleetPage('trucks', Truck.fromJson, use, search, active, after);
+
+  @override
+  Future<FleetPage<Driver>> listDrivers({
+    FleetUse use = FleetUse.all,
+    String search = '',
+    String? after,
+  }) => _fleetPage('drivers', Driver.fromJson, use, search, true, after);
+
+  @override
+  Future<FleetCounts> truckCounts() async => (await _fleetPage(
+    'trucks',
+    Truck.fromJson,
+    FleetUse.all,
+    '',
+    true,
+    null,
+    limit: 0,
+  )).counts!;
+
+  Future<FleetPage<T>> _fleetPage<T>(
+    String what,
+    T Function(Map<String, dynamic>) fromJson,
+    FleetUse use,
+    String search,
+    bool active,
+    String? after, {
+    int limit = AppConfig.pageSize,
+  }) async {
+    final data = _map(
+      await _rpc('list_fleet_page', {
+        'p_what': what,
+        'p_use': use.name,
+        'p_search': search.isEmpty ? null : search,
+        'p_active': active,
+        'p_after': after,
+        'p_limit': limit,
+      }),
+    );
+    final counts = data['counts'];
+    return FleetPage(
+      _list(data['rows'], fromJson),
+      counts == null ? null : FleetCounts.fromJson(_map(counts)),
     );
   }
 

@@ -12,7 +12,6 @@ import '../../core/state/app_scope.dart';
 import '../../design/design.dart';
 import '../../shared/widgets/fresh_when_seen.dart';
 import '../../shared/widgets/partner_widgets.dart';
-import 'fleet_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -28,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   late final _app = AppScope.of(context);
   DashboardSummary? _summary;
+  FleetCounts? _trucks;
 
   /// The newest active shipments, one page.
   List<Shipment> _active = [];
@@ -38,12 +38,14 @@ class _HomeScreenState extends State<HomeScreen>
   void initState() {
     super.initState();
     _app.shipments.addListener(_onChanged);
+    _app.fleetVersion.addListener(_countTrucks);
     _refresh();
   }
 
   @override
   void dispose() {
     _app.shipments.removeListener(_onChanged);
+    _app.fleetVersion.removeListener(_countTrucks);
     super.dispose();
   }
 
@@ -60,8 +62,19 @@ class _HomeScreenState extends State<HomeScreen>
     _refresh();
   }
 
+  /// Only an extra at the end of the page: without an answer it stays as it was.
+  Future<void> _countTrucks() async {
+    try {
+      final trucks = await _app.repository.truckCounts();
+      if (mounted) setState(() => _trucks = trucks);
+    } on PartnerException {
+      return;
+    }
+  }
+
   Future<void> _refresh() async {
     final load = ++_load;
+    _countTrucks();
     _app.session.refresh().then((_) {
       if (mounted) setState(() {});
     });
@@ -272,11 +285,7 @@ class _HomeScreenState extends State<HomeScreen>
               middle: _MiniRoad(badgeOf(x).$1),
             ),
           ),
-        FleetLoader(
-          builder: (_, state) => state.fleet == null
-              ? const SizedBox.shrink()
-              : _FleetUse(state.fleet!),
-        ),
+        if (_trucks case final trucks?) _FleetUse(trucks),
       ],
     ];
   }
@@ -370,14 +379,13 @@ class _MiniRoad extends StatelessWidget {
 
 /// "3 of 5 trucks on a trip", with a bar.
 class _FleetUse extends StatelessWidget {
-  final Fleet fleet;
-  const _FleetUse(this.fleet);
+  final FleetCounts trucks;
+  const _FleetUse(this.trucks);
 
   @override
   Widget build(BuildContext context) {
-    final trucks = fleet.trucks.where((t) => t.isActive).toList();
-    if (trucks.isEmpty) return const SizedBox.shrink();
-    final busy = trucks.where((t) => t.activeTrips > 0).length;
+    final all = trucks[FleetUse.all], busy = trucks[FleetUse.busy];
+    if (all == 0) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -395,20 +403,17 @@ class _FleetUse extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '$busy of ${trucks.length} trucks on a trip',
+                      '$busy of $all trucks on a trip',
                       style: F1Text.name,
                     ),
                   ),
                   F1AtMost(
                     share: .3,
-                    child: Text(
-                      '${trucks.length - busy} free',
-                      style: F1Text.sub,
-                    ),
+                    child: Text('${all - busy} free', style: F1Text.sub),
                   ),
                 ],
               ),
-              ExcludeSemantics(child: F1Meter(busy / trucks.length)),
+              ExcludeSemantics(child: F1Meter(busy / all)),
             ],
           ),
         ),

@@ -70,9 +70,9 @@ class LongNames extends SamplePartnerRepository {
       _long(await super.getShipment(id));
 
   @override
-  Future<Fleet> fleet() async {
+  Future<({List<Truck> trucks, List<Driver> drivers})> fleet() async {
     final f = await super.fleet();
-    return Fleet(
+    return (
       trucks: [
         ...f.trucks,
         const Truck(

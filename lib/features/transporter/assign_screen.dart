@@ -99,28 +99,24 @@ class _AssignScreenState extends State<AssignScreen> {
           onChanged: (i) => setState(() => _step = i),
         ),
       ),
-      body: FleetLoader(
-        builder: (context, state) => IndexedStack(
-          index: _step,
-          children: [
-            TruckList(
-              state: state,
-              selectedId: _truck?.id,
-              onSelect: (t) => setState(() {
-                _truck = t;
-                if (_driver == null) _step = 1;
-              }),
-            ),
-            DriverList(
-              state: state,
-              selectedId: _driver?.id,
-              onSelect: (d) => setState(() {
-                _driver = d;
-                if (_truck == null) _step = 0;
-              }),
-            ),
-          ],
-        ),
+      body: IndexedStack(
+        index: _step,
+        children: [
+          TruckList(
+            selectedId: _truck?.id,
+            onSelect: (t) => setState(() {
+              _truck = t;
+              if (_driver == null) _step = 1;
+            }),
+          ),
+          DriverList(
+            selectedId: _driver?.id,
+            onSelect: (d) => setState(() {
+              _driver = d;
+              if (_truck == null) _step = 0;
+            }),
+          ),
+        ],
       ),
       bottom: F1ActionBar(
         action: Column(
