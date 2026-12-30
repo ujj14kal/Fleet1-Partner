@@ -129,11 +129,11 @@ class F1Logo extends StatelessWidget {
         ? ('#ffffff', '#1f2f58')
         : ('#1f2f58', '#ffffff');
     return SvgPicture.string(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4570 620">'
-      '<rect width="620" height="620" rx="62" fill="$main"/>'
-      '<path d="M187 161H434V467H326V270H187Z" fill="$inner"/>'
-      '<path d="M758 169H986V230H839V291H969V355H839V456H758ZM1026 169H1107V391H1247V456H1026ZM1278 169H1507V230H1359V279H1488V341H1359V391H1510V456H1278ZM1557 169H1786V230H1638V279H1767V341H1638V391H1789V456H1557ZM1809 169H2069V230H1980V456H1899V230H1809ZM2090 169H2227V456H2146V230H2090Z" fill="$main"/>'
-      '<g fill="$main" fill-rule="evenodd">'
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1772 242">'
+      '<rect width="241" height="242" rx="36" fill="$main"/>'
+      '<path d="M73 64H169V182H126V106H73Z" fill="$inner"/>'
+      '<path d="M278 67H367V92H311V117H360V141H311V180H278ZM382 67H414V155H468V180H382ZM480 67H569V92H512V111H562V135H512V155H571V180H480ZM589 67H678V92H621V111H671V135H621V155H680V180H589ZM687 67H788V92H753V180H721V92H687ZM796 67H849V180H817V92H796Z" fill="$main"/>'
+      '<g fill="$main" fill-rule="evenodd" transform="translate(922 67) scale(.3937) translate(-2412 -169)">'
       '<path transform="translate(2412 169)" d="M0 0H74L184 148V0H265V287H191L81 139V287H0Z"/>'
       '<path transform="translate(2715 169)" d="M0 0H229V61H81V110H210V172H81V226H232V287H0Z"/>'
       '<path transform="translate(2977 169)" d="M0 0H260V61H171V287H90V61H0Z"/>'
@@ -143,7 +143,7 @@ class F1Logo extends StatelessWidget {
       '<path transform="translate(4292 169)" d="M0 0H81V112L174 0H272L160 129L278 287H180L104 188L81 214V287H0Z"/>'
       '</g></svg>',
       height: height,
-      width: height * 4570 / 620,
+      width: height * 1772 / 242,
       semanticsLabel: 'FLEET1 Network',
     );
   }
