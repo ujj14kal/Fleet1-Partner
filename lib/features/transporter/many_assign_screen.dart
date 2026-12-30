@@ -214,32 +214,28 @@ class _ManyAssignScreenState extends State<ManyAssignScreen> {
         onChanged: (i) => setState(() => _step = i),
       ),
     ),
-    body: FleetLoader(
-      builder: (context, state) => IndexedStack(
-        index: _step,
-        children: [
-          _shipments(),
-          TruckList(
-            state: state,
-            selectedId: _truck?.id,
-            onSelect: (t) {
-              setState(() {
-                _truck = t;
-                if (_driver == null) _step = 2;
-              });
-              _ask();
-            },
-          ),
-          DriverList(
-            state: state,
-            selectedId: _driver?.id,
-            onSelect: (d) => setState(() {
-              _driver = d;
-              if (_truck == null) _step = 1;
-            }),
-          ),
-        ],
-      ),
+    body: IndexedStack(
+      index: _step,
+      children: [
+        _shipments(),
+        TruckList(
+          selectedId: _truck?.id,
+          onSelect: (t) {
+            setState(() {
+              _truck = t;
+              if (_driver == null) _step = 2;
+            });
+            _ask();
+          },
+        ),
+        DriverList(
+          selectedId: _driver?.id,
+          onSelect: (d) => setState(() {
+            _driver = d;
+            if (_truck == null) _step = 1;
+          }),
+        ),
+      ],
     ),
     bottom: _work == null || _work!.count == 0
         ? null
