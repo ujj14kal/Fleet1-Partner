@@ -7,6 +7,7 @@ import '../models/package.dart';
 import '../models/shipment.dart';
 import 'scan_queue.dart';
 import 'shipment_cache.dart';
+import '../errors/error_report.dart';
 
 enum ScanOutcome { accepted, duplicate, wrongShipment, notALabel }
 
@@ -83,7 +84,8 @@ class ScanSession extends ChangeNotifier {
       final list = await repository.listPackages(shipment.id);
       cache.rememberPackages(shipment.id, list);
       _usePackages(list);
-    } catch (e) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'list_packages');
       error = e;
     }
     loading = false;

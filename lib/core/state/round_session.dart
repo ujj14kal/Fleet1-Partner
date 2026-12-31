@@ -8,6 +8,7 @@ import '../models/package.dart';
 import '../models/shipment.dart';
 import 'scan_queue.dart';
 import 'scan_session.dart';
+import '../errors/error_report.dart';
 
 /// Scans the labels of a whole pickup, in any order. The server knows which
 /// shipment a label belongs to, so this never loads hundreds of lists.
@@ -69,7 +70,8 @@ class RoundSession extends ChangeNotifier {
       round = now;
       _new.removeAll(counted);
       _notify();
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'pickup_rounds');
       // The count on the phone stays.
     }
   }

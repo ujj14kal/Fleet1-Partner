@@ -8,6 +8,9 @@ import 'core/config/supabase_config.dart';
 import 'core/data/partner_repository.dart';
 import 'core/data/sample_partner_repository.dart';
 import 'core/data/supabase_partner_repository.dart';
+import 'core/errors/error_report.dart';
+import 'core/errors/reports.dart';
+import 'core/errors/start_safely.dart';
 import 'core/location/location_host.dart';
 import 'core/push/phone_messages.dart';
 import 'core/router/app_router.dart';
@@ -18,6 +21,12 @@ import 'shared/widgets/partner_widgets.dart' show showMessage;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  listenForErrors();
+  startReports();
+  await startSafely(_open);
+}
+
+Future<Widget> _open() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
   final PartnerRepository repository;
@@ -33,13 +42,11 @@ Future<void> main() async {
     );
     repository = SupabasePartnerRepository(Supabase.instance.client);
   }
-  runApp(
-    PartnerApp(
-      services: AppServices(
-        repository,
-        locationHost: phoneLocationHost(),
-        messages: AppConfig.useSampleData ? null : FirebaseMessages.orNull(),
-      ),
+  return PartnerApp(
+    services: AppServices(
+      repository,
+      locationHost: phoneLocationHost(),
+      messages: AppConfig.useSampleData ? null : FirebaseMessages.orNull(),
     ),
   );
 }
@@ -91,6 +98,12 @@ class _PartnerAppState extends State<PartnerApp> {
   void initState() {
     super.initState();
     _lifecycle;
+    errorReporter
+      ?..place = (() => openPage(_router))
+      ..show = (words) {
+        final context = _router.routerDelegate.navigatorKey.currentContext;
+        if (context != null) showMessage(context, words);
+      };
     widget.services.onNews = _onNews;
     widget.services.session
       ..addListener(_startPush)

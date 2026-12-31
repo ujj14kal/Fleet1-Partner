@@ -6,6 +6,7 @@ import '../location/location_sharing.dart';
 import '../models/account.dart';
 import 'scan_queue.dart';
 import 'shipment_cache.dart';
+import '../errors/error_report.dart';
 
 enum SessionStatus { starting, startFailed, signedOut, signedIn }
 
@@ -39,6 +40,12 @@ class Session extends ChangeNotifier {
     } on PartnerException catch (e) {
       account = null;
       status = e.canRetry ? SessionStatus.startFailed : SessionStatus.signedOut;
+      notifyListeners();
+    } catch (e, s) {
+      // Never stay on the first page without a word.
+      noteError(e, stack: s, what: 'start');
+      account = null;
+      status = SessionStatus.startFailed;
       notifyListeners();
     }
   }

@@ -12,6 +12,7 @@ import '../auth/number_proof.dart';
 import '../auth/phone_login.dart';
 import '../config/app_config.dart';
 import '../config/login_config.dart';
+import '../errors/error_report.dart';
 import '../models/account.dart';
 import '../models/fleet.dart';
 import '../models/many.dart';
@@ -41,15 +42,22 @@ class SupabasePartnerRepository implements PartnerRepository {
   static const _photoBucket = 'delivery-proofs';
 
   /// Runs [call] with the 15 s limit (or [limit]) and turns every failure into a
-  /// [PartnerException]. Only a [repeatable] call is tried again.
+  /// [PartnerException]. Only a [repeatable] call is tried again. [what] names
+  /// the call for FLEET1 when it fails.
   Future<T> _guard<T>(
+    String what,
     Future<T> Function() call, {
     bool repeatable = false,
     Duration? limit,
+    Object? booking,
   }) async {
     Future<T> once() => call().timeout(limit ?? timeout);
     try {
-      return await (repeatable ? withRetries(once) : once());
+      return await noted(
+        what,
+        () => repeatable ? withRetries(once) : once(),
+        booking: booking as String?,
+      );
     } on PartnerException {
       rethrow;
     } on LoginProblem catch (e) {
@@ -71,7 +79,11 @@ class SupabasePartnerRepository implements PartnerRepository {
         'same_password' => 'Choose a password you have not used before.',
         'over_email_send_rate_limit' || 'over_request_rate_limit' =>
           'Too many tries. Please wait a few minutes.',
-        _ => e.message,
+        'user_banned' => 'This login is switched off. Please contact FLEET1.',
+        _ when loginEnded.contains(e.code) =>
+          'Your login has expired. Please sign in again.',
+        // Nothing the person can put right, so not the server's own words.
+        _ => 'Signing in did not work. Please try again.',
       });
     } on PostgrestException catch (e) {
       if (e.code == 'PGRST301' || e.code == 'PGRST303') {
@@ -101,6 +113,7 @@ class SupabasePartnerRepository implements PartnerRepository {
   }
 
   Future<dynamic> _rpc(String name, [Map<String, dynamic>? params]) => _guard(
+    name,
     () async => await _client.rpc(name, params: params),
     // Reading, and actions with a request key, which the server does only once.
     // Scans are repeated by the scan queue.
@@ -108,6 +121,9 @@ class SupabasePartnerRepository implements PartnerRepository {
         name != 'scan_package' &&
         (name.startsWith(RegExp('list_|get_|dashboard_')) ||
             (params?.containsKey('p_key') ?? false)),
+    booking:
+        params?['p_shipment_id'] ??
+        (name == 'get_shipment' ? params!['p_id'] : null),
   );
 
   static Map<String, dynamic> _map(dynamic data) =>
@@ -128,13 +144,14 @@ class SupabasePartnerRepository implements PartnerRepository {
   }
 
   @override
-  Future<Account> signIn(String email, String password) => _guard(() async {
-    final res = await _client.auth.signInWithPassword(
-      email: email.trim().toLowerCase(),
-      password: password,
-    );
-    return _enter(res.user!);
-  });
+  Future<Account> signIn(String email, String password) =>
+      _guard('sign_in', () async {
+        final res = await _client.auth.signInWithPassword(
+          email: email.trim().toLowerCase(),
+          password: password,
+        );
+        return _enter(res.user!);
+      });
 
   // Google may ask the person something in between, so these may take longer.
   static const _askingTime = Duration(minutes: 5);
@@ -146,6 +163,7 @@ class SupabasePartnerRepository implements PartnerRepository {
 
   late final _phone = PhoneLogin(
     (body) => _guard(
+      'phone_login',
       () async => _map(
         (await _client.functions.invoke('phone_login', body: body)).data,
       ),
@@ -158,21 +176,22 @@ class SupabasePartnerRepository implements PartnerRepository {
 
   @override
   Future<void> sendPhoneCode(String number) =>
-      _guard(() => _phone.send(number), limit: _askingTime);
+      _guard('send_phone_code', () => _phone.send(number), limit: _askingTime);
 
   @override
-  Future<Account> signInWithPhone(String code) => _guard(() async {
-    final hash = await _phone.open(code);
-    final res = await _client.auth.verifyOTP(
-      type: OtpType.magiclink,
-      tokenHash: hash,
-    );
-    await _phone.done();
-    return _enter(res.user!);
-  }, limit: timeout * 3);
+  Future<Account> signInWithPhone(String code) =>
+      _guard('sign_in_phone', () async {
+        final hash = await _phone.open(code);
+        final res = await _client.auth.verifyOTP(
+          type: OtpType.magiclink,
+          tokenHash: hash,
+        );
+        await _phone.done();
+        return _enter(res.user!);
+      }, limit: timeout * 3);
 
   @override
-  Future<Account?> signInWithGoogle() => _guard(() async {
+  Future<Account?> signInWithGoogle() => _guard('sign_in_google', () async {
     final google = await chooseGoogleAccount();
     if (google == null) return null;
     final res = await _client.auth.signInWithIdToken(
@@ -194,7 +213,7 @@ class SupabasePartnerRepository implements PartnerRepository {
   }
 
   /// The role comes from the server's membership table, never from the phone.
-  Future<Account> _loadAccount(User user) => _guard(() async {
+  Future<Account> _loadAccount(User user) => _guard('my_company', () async {
     final memberships = _list(
       await _client
           .from('organisation_members')
@@ -228,7 +247,7 @@ class SupabasePartnerRepository implements PartnerRepository {
   });
 
   @override
-  Future<void> signOut() => _guard(_forgetLogin);
+  Future<void> signOut() => _guard('sign_out', _forgetLogin);
 
   @override
   Future<void> renameCompany({required String name, required String key}) =>
@@ -247,6 +266,7 @@ class SupabasePartnerRepository implements PartnerRepository {
 
   @override
   Future<void> sendPasswordCode(String email) => _guard(
+    'send_password_code',
     () => _client.auth.resetPasswordForEmail(email.trim().toLowerCase()),
   );
 
@@ -255,7 +275,7 @@ class SupabasePartnerRepository implements PartnerRepository {
     String email,
     String code,
     String password,
-  ) => _guard(() async {
+  ) => _guard('set_password', () async {
     final address = email.trim().toLowerCase();
     // A code works once. If only the password was refused, do not ask again.
     if (_client.auth.currentUser?.email != address) {
@@ -420,6 +440,7 @@ class SupabasePartnerRepository implements PartnerRepository {
     required String fullName,
     required String key,
   }) => _guard(
+    'invite_member',
     () => _client.functions.invoke(
       'invite_member',
       body: {
@@ -624,7 +645,7 @@ class SupabasePartnerRepository implements PartnerRepository {
     required String shipmentId,
     required Uint8List jpeg,
     required String key,
-  }) => _guard(() async {
+  }) => _guard('upload_proof_photo', booking: shipmentId, () async {
     // The key names the file, so a retry finds the first upload.
     final path = '$shipmentId/$key.jpg';
     try {

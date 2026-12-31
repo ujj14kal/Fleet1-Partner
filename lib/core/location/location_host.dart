@@ -14,6 +14,9 @@ import 'phone_location.dart';
 import 'point_sender.dart';
 import 'track_queue.dart';
 import 'trip_tracker.dart';
+import '../errors/error_report.dart';
+import '../errors/reports.dart';
+import '../errors/start_safely.dart';
 
 /// Runs the [TripTracker] while the app is open, in the background or closed.
 /// It follows the saved [LocationShare]. Replaced in tests.
@@ -133,6 +136,9 @@ class AndroidLocationHost implements LocationHost {
       ),
       callback: tripServiceMain,
     );
+    if (result is ServiceRequestFailure) {
+      noteError(result.error, what: 'start_location_service');
+    }
     return result is ServiceRequestSuccess;
   }
 
@@ -154,6 +160,8 @@ String _notificationText(LocationTrouble? trouble) => switch (trouble) {
 void tripServiceMain() {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
+  listenForErrors();
+  startTripReports();
   FlutterForegroundTask.setTaskHandler(_TripService());
 }
 
@@ -168,6 +176,7 @@ class _TripService extends TaskHandler {
       await FlutterForegroundTask.stopService();
       return;
     }
+    tripReportsOf(share.userId);
     _tracker = await _newTracker(share, onEnded: _end, onStatus: _tell);
     await _tracker!.start();
   }
