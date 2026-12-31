@@ -7,7 +7,8 @@ class AppConfig {
   /// described in Fleet-1/docs/ARCHITECTURE.md is live.
   static const bool useSampleData = bool.fromEnvironment(
     'USE_SAMPLE_DATA',
-    defaultValue: true,
+    // An app for a phone is the real one, also when somebody forgets the switch.
+    defaultValue: !bool.fromEnvironment('dart.vm.product'),
   );
 
   static const int pageSize = 20;
