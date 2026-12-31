@@ -83,12 +83,16 @@ class ScanQueue extends ChangeNotifier {
   Duration _nextRetry = _firstRetry;
   final _random = Random();
   final _results = StreamController<(QueuedScan, ScanResult)>.broadcast();
+  final _refusals = StreamController<QueuedScan>.broadcast();
 
   int get waitingCount => _waiting.length;
   bool get sending => _sending;
 
   /// Answers from the server, as they arrive.
   Stream<(QueuedScan, ScanResult)> get results => _results.stream;
+
+  /// Scans the server has just refused.
+  Stream<QueuedScan> get refusals => _refusals.stream;
 
   List<QueuedScan> waitingFor(String shipmentId, ScanStage stage) => [
     for (final s in _waiting)
@@ -200,7 +204,9 @@ class ScanQueue extends ChangeNotifier {
       } else {
         _waiting = _waiting.skip(1).toList();
         if (failure != null) {
-          _refused = [..._refused, scan.copyWith(refusal: _refusalOf(failure))];
+          final refused = scan.copyWith(refusal: _refusalOf(failure));
+          _refused = [..._refused, refused];
+          _refusals.add(refused);
         }
         _nextRetry = _firstRetry;
       }
@@ -244,6 +250,7 @@ class ScanQueue extends ChangeNotifier {
   void dispose() {
     _retry?.cancel();
     _results.close();
+    _refusals.close();
     super.dispose();
   }
 }
