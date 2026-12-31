@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/data/partner_exception.dart';
@@ -11,6 +10,7 @@ import '../../core/models/shipment.dart';
 import '../../core/models/weight_limits.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/round_session.dart';
+import '../../core/state/scan_queue.dart';
 import '../../core/state/scan_session.dart';
 import '../../core/state/send_action.dart';
 import '../../design/design.dart';
@@ -18,6 +18,7 @@ import '../../shared/actions.dart';
 import '../../shared/widgets/pages.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import 'location_card.dart';
+import 'scan_feel.dart';
 import 'scan_screen.dart';
 
 /// On the list of jobs: pickups with more than one shipment. Nothing while
@@ -400,9 +401,21 @@ class _RoundScanScreenState extends State<RoundScanScreen> {
   final _package = TextEditingController();
   final _code = TextEditingController();
   final _scroll = ScrollController();
+  late final StreamSubscription<QueuedScan> _refusals;
+
+  @override
+  void initState() {
+    super.initState();
+    _refusals = _app.scans.refusals.listen((s) {
+      if (s.shipmentId == RoundSession.place) {
+        unawaited(ScanFeel.of(accepted: false));
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _refusals.cancel();
     _session.dispose();
     _package.dispose();
     _code.dispose();
@@ -413,9 +426,7 @@ class _RoundScanScreenState extends State<RoundScanScreen> {
   Future<void> _scan(String text) async => _feel(await _session.scan(text));
 
   void _feel(ScanFeedback feedback) {
-    unawaited(
-      feedback.ok ? HapticFeedback.lightImpact() : HapticFeedback.vibrate(),
-    );
+    unawaited(ScanFeel.of(accepted: feedback.ok));
     // The answer is at the top, above the boxes for typing.
     if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
   }

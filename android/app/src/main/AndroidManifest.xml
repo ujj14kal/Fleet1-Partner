@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- The truck's place on the customer's map, from pickup to delivery. "All the
          time" (ACCESS_BACKGROUND_LOCATION) is left out on purpose: the service
          below starts with the app open and shows a notification. -->
