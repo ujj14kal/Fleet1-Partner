@@ -165,7 +165,11 @@ class TruckList extends StatelessWidget {
       plate: t.number,
       title: truckTypeLabel(t.type),
       text: [
-        t.hasRcWeights ? 'carries ${kg(t.capacityKg!)}' : 'RC weights missing',
+        !t.hasRcWeights
+            ? 'RC weights missing'
+            : t.rcChecked
+            ? 'carries ${kg(t.capacityKg!)}'
+            : 'FLEET1 is checking the RC',
         t.hasGps ? 'GPS fitted' : 'No GPS device',
       ].join(' · '),
       status: t.isActive ? _use(t.activeTrips) : F1Status.cancelled,

@@ -83,12 +83,11 @@ class _AssignScreenState extends State<AssignScreen> {
   Widget build(BuildContext context) {
     final weight = AppScope.of(context).shipments[widget.shipmentId]?.weightKg;
     final truck = _truck;
-    final tooHeavy = truck == null || weight == null
+    final noRc = truck == null ? null : rcProblem(truck);
+    final tooHeavy = truck == null || weight == null || noRc != null
         ? null
         : overweightReason(truck, weight);
-    final refusal = truck != null && !truck.hasRcWeights
-        ? missingRcText(truck)
-        : tooHeavy;
+    final refusal = noRc ?? tooHeavy;
     return PartnerPage(
       title: 'Choose truck and driver',
       header: Padding(

@@ -253,6 +253,21 @@ class _TruckScreenState extends State<TruckScreen> {
             ),
             const SizedBox(height: 12),
             Notice(
+              truck == null
+                  ? 'FLEET1 checks the RC before the first load. Keep a photo '
+                        'of it ready.'
+                  : truck.rcChecked
+                  ? 'FLEET1 has checked the RC. If you change the number, '
+                        'type, axles or weights, it must be checked again '
+                        'before the next load.'
+                  : 'FLEET1 is checking the RC. The truck can take loads '
+                        'after that. For help write to support@fleet1.in.',
+              kind: truck?.rcChecked == false
+                  ? NoticeKind.warning
+                  : NoticeKind.info,
+            ),
+            const SizedBox(height: 12),
+            Notice(
               truck?.hasGps == true
                   ? 'A GPS device is fitted. FLEET1 staff manage it.'
                   : 'FLEET1 staff connect the GPS device. Contact them once it '
