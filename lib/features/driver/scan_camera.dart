@@ -28,6 +28,19 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _controller.addListener(_noteTrouble);
+  }
+
+  /// Not allowing the camera is the driver's choice, and is only counted.
+  void _noteTrouble() {
+    final error = _controller.value.error;
+    if (error == null) return;
+    noteError(
+      error,
+      what: 'scan_camera',
+      code: error.errorCode.name,
+      expected: error.errorCode == MobileScannerErrorCode.permissionDenied,
+    );
   }
 
   @override
@@ -63,17 +76,6 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
     }
   }
 
-  /// Not allowing the camera is the driver's choice, and is only counted.
-  static Widget _noted(MobileScannerException error, Widget words) {
-    noteError(
-      error,
-      what: 'scan_camera',
-      code: error.errorCode.name,
-      expected: error.errorCode == MobileScannerErrorCode.permissionDenied,
-    );
-    return words;
-  }
-
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
@@ -81,22 +83,19 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
       MobileScanner(
         controller: _controller,
         onDetect: _onDetect,
-        errorBuilder: (_, error) => _noted(
-          error,
-          ColoredBox(
-            color: F1Colors.ink,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'Allow the camera for Fleet1 Network in your phone '
-                            'settings, or type what is printed on the label below.'
-                      : 'The camera is not available here. Type what is '
-                            'printed on the label below.',
-                  textAlign: TextAlign.center,
-                  style: F1Text.body.copyWith(color: F1Colors.onNavy),
-                ),
+        errorBuilder: (_, error) => ColoredBox(
+          color: F1Colors.ink,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                error.errorCode == MobileScannerErrorCode.permissionDenied
+                    ? 'Allow the camera for Fleet1 Network in your phone '
+                          'settings, or type what is printed on the label below.'
+                    : 'The camera is not available here. Type what is '
+                          'printed on the label below.',
+                textAlign: TextAlign.center,
+                style: F1Text.body.copyWith(color: F1Colors.onNavy),
               ),
             ),
           ),
