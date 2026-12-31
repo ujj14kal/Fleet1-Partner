@@ -4,6 +4,7 @@ import 'dart:math';
 import 'point_sender.dart';
 import 'track_point.dart';
 import 'track_queue.dart';
+import '../errors/error_report.dart';
 
 /// How often the phone is asked where it is.
 enum Pace {
@@ -138,6 +139,14 @@ class TripTracker {
 
   void _hearError(Object error) {
     _broken = true;
+    // Switched off or not allowed is the driver's choice, and is only counted.
+    final trouble = error is LocationTrouble;
+    noteError(
+      error,
+      what: 'phone_location',
+      code: trouble ? 'LOCATION_${error.name.toUpperCase()}' : null,
+      expected: trouble ? true : null,
+    );
     if (error is! LocationTrouble || error == _trouble) return;
     _trouble = error;
     _tell();

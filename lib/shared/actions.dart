@@ -6,6 +6,7 @@ import '../core/models/weight_limits.dart';
 import '../core/models/shipment.dart';
 import '../design/design.dart';
 import 'widgets/partner_widgets.dart';
+import '../core/errors/error_report.dart';
 
 Future<void> callPhone(BuildContext context, String phone) => _open(
   context,
@@ -73,7 +74,8 @@ Future<void> _open(BuildContext context, Uri uri, String failure) async {
   var opened = false;
   try {
     opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-  } catch (_) {
+  } catch (e, s) {
+    noteError(e, stack: s, what: 'open_other_app');
     // Falls through to the message below.
   }
   if (!opened && context.mounted) showMessage(context, failure);

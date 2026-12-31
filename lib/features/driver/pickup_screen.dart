@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/data/partner_exception.dart';
+import '../../core/errors/error_report.dart';
 import '../../core/models/many.dart';
 import '../../core/models/shipment.dart';
 import '../../core/models/weight_limits.dart';
@@ -53,7 +54,8 @@ class _PickupRoundCardsState extends State<PickupRoundCards> {
       if (mounted) {
         setState(() => _rounds = [...all.where((r) => r.shipments > 1)]);
       }
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'pickup_rounds');
       // The list below says what is wrong with the network.
     }
   }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/data/partner_exception.dart';
+import '../../core/errors/error_report.dart';
 import '../../core/data/sample_partner_repository.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
@@ -103,7 +104,13 @@ class _DeliveryFormState extends State<_DeliveryForm> {
         imageQuality: 60,
       );
       if (file != null) _usePhoto(await file.readAsBytes());
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      // Not allowed is the driver's choice.
+      noteError(
+        e,
+        what: 'take_delivery_photo',
+        expected: e.code.contains('denied') ? true : null,
+      );
       if (mounted) {
         showMessage(
           context,

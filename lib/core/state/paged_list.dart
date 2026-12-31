@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/app_config.dart';
 import '../data/partner_repository.dart';
+import '../errors/error_report.dart';
 
 /// A list loaded one page at a time. A failed refresh keeps the rows that are
 /// already on screen.
@@ -32,7 +33,8 @@ class PagedList<T> extends ChangeNotifier {
       items = page;
       hasMore = page.length >= AppConfig.pageSize;
       loadedOnce = true;
-    } catch (e) {
+    } catch (e, s) {
+      noteError(e, stack: s);
       if (generation != _generation) return;
       error = e;
     }
@@ -60,7 +62,8 @@ class PagedList<T> extends ChangeNotifier {
       final known = {for (final i in items) cursorOf(i).id};
       items = [...items, ...page.where((i) => known.add(cursorOf(i).id))];
       hasMore = page.length >= AppConfig.pageSize;
-    } catch (e) {
+    } catch (e, s) {
+      noteError(e, stack: s);
       if (generation != _generation) return;
       moreError = e;
     }

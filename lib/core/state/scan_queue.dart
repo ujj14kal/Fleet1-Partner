@@ -10,6 +10,7 @@ import '../data/partner_repository.dart';
 import '../models/package.dart';
 import '../models/shipment.dart';
 import '../utils/idempotency.dart';
+import '../errors/error_report.dart';
 
 /// One scan that the server has not answered yet.
 class QueuedScan {
@@ -115,7 +116,8 @@ class ScanQueue extends ChangeNotifier {
         ];
         _waiting = all.where((s) => s.refusal == null).toList();
         _refused = all.where((s) => s.refusal != null).toList();
-      } catch (_) {
+      } catch (e, s) {
+        noteError(e, stack: s, what: 'read_waiting_scans');
         // Unreadable storage must not stop the driver from working.
       }
     }

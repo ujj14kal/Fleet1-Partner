@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../core/errors/error_report.dart';
 import '../../design/design.dart';
 
 /// Live camera that reports each QR once while it stays in view.
@@ -27,6 +28,19 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _controller.addListener(_noteTrouble);
+  }
+
+  /// Not allowing the camera is the driver's choice, and is only counted.
+  void _noteTrouble() {
+    final error = _controller.value.error;
+    if (error == null) return;
+    noteError(
+      error,
+      what: 'scan_camera',
+      code: error.errorCode.name,
+      expected: error.errorCode == MobileScannerErrorCode.permissionDenied,
+    );
   }
 
   @override

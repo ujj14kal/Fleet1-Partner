@@ -1,3 +1,5 @@
+import '../errors/error_report.dart';
+
 /// Error codes of section 5 of the contract, plus the two that happen before an
 /// answer arrives.
 enum ErrorCode {
@@ -48,5 +50,9 @@ class PartnerException implements Exception {
   String toString() => message;
 }
 
-String messageOf(Object error) =>
-    error is PartnerException ? error.message : ErrorCode.unknown.message;
+/// What a page tells the person. A fault that nobody wrote down yet, such as an
+/// answer the app cannot read, is written down here.
+String messageOf(Object error) {
+  noteError(error);
+  return error is PartnerException ? error.message : ErrorCode.unknown.message;
+}
