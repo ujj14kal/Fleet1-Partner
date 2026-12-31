@@ -4,7 +4,9 @@ import 'package:fleet1_driver/core/data/partner_exception.dart';
 import 'package:fleet1_driver/core/data/sample_partner_repository.dart';
 import 'package:fleet1_driver/core/models/account.dart';
 import 'package:fleet1_driver/core/models/fleet.dart';
+import 'package:fleet1_driver/core/models/many.dart';
 import 'package:fleet1_driver/core/models/shipment.dart';
+import 'package:fleet1_driver/core/models/weight_limits.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
@@ -168,6 +170,51 @@ void main() {
       await expectLater(
         save('XX 00 ZZ 0008', gross: 3500, key: 'k9'),
         failsWith(ErrorCode.invalidInput),
+      );
+    });
+
+    test('no load before FLEET1 has checked the RC', () async {
+      expect((await truck('sample-truck-001')).rcChecked, isTrue);
+      final added = await save('XX 00 ZZ 0010', key: 'rc');
+      expect(added.rcChecked, isFalse);
+      await expectLater(
+        repo.assignTruck(
+          shipmentId: handedToUs,
+          truckId: added.id,
+          driverId: 'sample-driver-020',
+          key: 'rc1',
+        ),
+        failsWith(ErrorCode.invalidInput),
+      );
+      final load = await repo.previewLoad(
+        const WorkFilter(),
+        count: 1,
+        truckId: added.id,
+      );
+      expect((load.rcWaiting, load.most, load.isTooHeavy), (true, null, false));
+      expect(rcProblem(added), contains('has not checked the RC'));
+      // Other weights on a checked truck: it waits again.
+      final changed = await save(
+        'XX 00 AA 0001',
+        id: 'sample-truck-001',
+        key: 'rc2',
+      );
+      expect(changed.rcChecked, isFalse);
+    });
+
+    test('the check is read from the server, old or new', () {
+      final row = {'id': 't', 'truck_number': 'XX 1'};
+      expect(Truck.fromJson(row).rcChecked, isTrue);
+      expect(
+        Truck.fromJson({...row, 'rc_checked_at': null}).rcChecked,
+        isFalse,
+      );
+      expect(
+        Truck.fromJson({
+          ...row,
+          'rc_checked_at': '2026-12-31T16:01:01Z',
+        }).rcChecked,
+        isTrue,
       );
     });
 
