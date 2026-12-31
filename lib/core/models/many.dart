@@ -62,9 +62,6 @@ class TruckLoad {
   final int? capacityKg;
   final bool needsRc;
 
-  /// FLEET1 has not checked the RC of this truck yet.
-  final bool rcWaiting;
-
   /// How many shipments, from the oldest, the truck may carry. Null without a
   /// truck.
   final int? most;
@@ -76,15 +73,11 @@ class TruckLoad {
     this.aheadKg = 0,
     this.capacityKg,
     this.needsRc = false,
-    this.rcWaiting = false,
     this.most,
   });
 
   bool get isTooHeavy =>
-      capacityKg != null &&
-      !needsRc &&
-      !rcWaiting &&
-      weightKg + aheadKg > capacityKg!;
+      capacityKg != null && !needsRc && weightKg + aheadKg > capacityKg!;
 
   factory TruckLoad.fromJson(Json j) => TruckLoad(
     available: _int(j['available']),
@@ -94,7 +87,6 @@ class TruckLoad {
     aheadKg: _kg(j['ahead_weight']),
     capacityKg: (j['capacity_kg'] as num?)?.toInt(),
     needsRc: j['needs_rc'] as bool? ?? false,
-    rcWaiting: j['rc_waiting'] as bool? ?? false,
     most: (j['most'] as num?)?.toInt(),
   );
 }
