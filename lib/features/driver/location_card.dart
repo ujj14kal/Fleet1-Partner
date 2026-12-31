@@ -94,9 +94,15 @@ Future<void> _solve(
     solved: () => location.problem == null,
   );
   if (!yes) return;
-  problem == AccessProblem.notAllowed
-      ? await location.access.request()
-      : await location.access.openSettings(problem);
+  if (problem != AccessProblem.notAllowed) {
+    await location.access.openSettings(problem);
+  } else if (await location.access.request() == AccessProblem.blocked) {
+    // Refused twice: the phone no longer asks, only its settings are left.
+    if (!context.mounted || !await _explain(context, AccessProblem.blocked)) {
+      return;
+    }
+    await location.access.openSettings(AccessProblem.blocked);
+  }
   await location.resume();
 }
 

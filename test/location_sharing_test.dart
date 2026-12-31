@@ -403,6 +403,22 @@ void main() {
       expect(find.textContaining('switched off on this phone'), findsNothing);
     });
 
+    testWidgets('refused twice on the way: the settings are opened', (t) async {
+      access.now = null;
+      await pickUp(t);
+      access.now = AccessProblem.notAllowed;
+      access.afterAsking = AccessProblem.blocked; // the phone shows nothing
+      host.tell(const TrackStatus(trouble: LocationTrouble.notAllowed));
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+      await tapText(t, 'Continue');
+      expect(find.text('Location is not allowed'), findsOneWidget);
+      access.now = null; // allowed there
+      await tapText(t, 'Open settings');
+      expect(access.settings, [AccessProblem.blocked]);
+      expect(find.textContaining('is not allowed'), findsNothing);
+    });
+
     testWidgets('switched on in the notification bar: question and warning go, '
         'and the next time it asks again', (t) async {
       services = build(); // so that it listens on the clock of this test
