@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fleet1_driver/core/data/partner_exception.dart';
 import 'package:fleet1_driver/core/data/sample_partner_repository.dart';
 import 'package:fleet1_driver/core/location/location_access.dart';
@@ -48,6 +50,10 @@ class FakeAccess implements LocationAccess {
   final List<AccessProblem> settings = [];
   bool saves = false;
   int battery = 0;
+  final switchedNow = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get switched => switchedNow.stream;
 
   @override
   Future<AccessProblem?> check() async => now;
@@ -394,6 +400,43 @@ void main() {
       access.now = null; // the phone switches it on
       await tapText(t, 'Switch on');
       expect(access.settings, [AccessProblem.off]);
+      expect(find.textContaining('switched off on this phone'), findsNothing);
+    });
+
+    testWidgets('switched on in the notification bar: question and warning go, '
+        'and the next time it asks again', (t) async {
+      services = build(); // so that it listens on the clock of this test
+      access.now = null;
+      await pickUp(t);
+      for (var time = 0; time < 2; time++) {
+        access.now = AccessProblem.off;
+        access.switchedNow.add(null);
+        await t.pump();
+        await t.pump(const Duration(seconds: 2));
+        await t.pumpAndSettle();
+        expect(find.text('Location is switched off'), findsOneWidget);
+        access.now = null;
+        access.switchedNow.add(null);
+        await t.pumpAndSettle();
+        expect(find.text('Location is switched off'), findsNothing);
+        expect(find.textContaining('switched off on this phone'), findsNothing);
+        expect(find.text('Confirm pickup'), findsNothing);
+      }
+      expect(access.settings, isEmpty);
+    });
+
+    testWidgets('refused, then on: gone with the next report', (t) async {
+      access.now = null;
+      await pickUp(t);
+      access.now = AccessProblem.off;
+      await services.location.resume();
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+      await tapText(t, 'Go back');
+      expect(find.textContaining('switched off on this phone'), findsOneWidget);
+      access.now = null;
+      host.tell(const TrackStatus());
+      await t.pumpAndSettle();
       expect(find.textContaining('switched off on this phone'), findsNothing);
     });
 

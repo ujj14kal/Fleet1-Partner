@@ -27,15 +27,32 @@ class LocationSharing extends ChangeNotifier {
       if (_share == null) return;
       _status = status;
       notifyListeners();
+      // The truck is heard again: what was wrong before may be solved.
+      if (status.trouble == null && _problem != null) unawaited(resume());
     };
     host?.onEnded = _forget;
+    // The switch can be used from the notification bar, over the open app.
+    if (host != null) {
+      _switched = access.switched.listen(
+        (_) => resume(),
+        onError: (Object _) {}, // coming back to the app looks as well
+      );
+    }
+  }
+
+  StreamSubscription<void>? _switched;
+
+  @override
+  void dispose() {
+    _switched?.cancel();
+    super.dispose();
   }
 
   LocationShare? _share;
   TrackStatus _status = const TrackStatus();
   AccessProblem? _problem;
   bool _batterySaves = false;
-  DateTime? _askedAt;
+  DateTime? _askedAt, _askedBatteryAt;
   String? _userId;
   (Shipment, bool)? _wanted;
 
@@ -76,11 +93,12 @@ class LocationSharing extends ChangeNotifier {
   bool isAsking = false;
 
   /// Whether the app may ask by itself now. Not again for ten minutes, so that
-  /// nobody who said no is asked at every turn.
-  bool mayAsk() {
-    final before = _askedAt, now = DateTime.now();
+  /// nobody who said no is asked at every turn. A problem that comes back
+  /// after it was solved is a new one.
+  bool mayAsk({bool battery = false}) {
+    final before = battery ? _askedBatteryAt : _askedAt, now = DateTime.now();
     if (before != null && now.difference(before).inMinutes < 10) return false;
-    _askedAt = now;
+    battery ? _askedBatteryAt = now : _askedAt = now;
     return true;
   }
 
@@ -141,6 +159,7 @@ class LocationSharing extends ChangeNotifier {
     _problem = await access.check();
     // Solved: the warning goes now, not with the next report of the truck.
     if (_problem == null) {
+      _askedAt = null;
       _status = TrackStatus(waiting: _status.waiting, sentAt: _status.sentAt);
     }
     _batterySaves = await access.batterySaves();

@@ -16,7 +16,8 @@ void showMessage(BuildContext context, String text) =>
     showF1Toast(context, text);
 
 /// Asks before an action goes ahead. True only when [action] was pressed.
-/// [danger] turns that button red.
+/// [danger] turns that button red. The question goes away by itself once
+/// [solved] is true; [until] says when to look.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
@@ -24,6 +25,8 @@ Future<bool> confirm(
   required String action,
   String stay = 'Go back',
   bool danger = false,
+  Listenable? until,
+  bool Function()? solved,
 }) async =>
     await showF1Sheet<bool>(
       // Above the tab bar as well.
@@ -32,6 +35,7 @@ Future<bool> confirm(
       builder: (sheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (until != null && solved != null) _CloseWhen(until, solved),
           Text(text, style: F1Text.body.copyWith(color: F1Colors.ink2)),
           const SizedBox(height: 20),
           ButtonPair(
@@ -50,6 +54,44 @@ Future<bool> confirm(
       ),
     ) ??
     false;
+
+/// Takes its own sheet away, and never a page above it.
+class _CloseWhen extends StatefulWidget {
+  final Listenable until;
+  final bool Function() solved;
+  const _CloseWhen(this.until, this.solved);
+
+  @override
+  State<_CloseWhen> createState() => _CloseWhenState();
+}
+
+class _CloseWhenState extends State<_CloseWhen> {
+  bool _closed = false;
+
+  void _look() {
+    final route = ModalRoute.of(context);
+    if (_closed || !widget.solved() || route == null || !route.isActive) return;
+    _closed = true;
+    route.isCurrent
+        ? Navigator.pop(context, false)
+        : Navigator.of(context).removeRoute(route, false);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.until.addListener(_look);
+  }
+
+  @override
+  void dispose() {
+    widget.until.removeListener(_look);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
 
 /// Two buttons side by side. With very large letters they stand on top of each
 /// other, so that no word is cut.

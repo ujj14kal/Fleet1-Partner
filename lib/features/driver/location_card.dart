@@ -49,7 +49,9 @@ Future<bool> shareLocation(
       if (await location.access.check() != null) return false;
     }
     await location.start(s, wholeTruck: wholeTruck);
-    if (context.mounted && location.batterySaves && location.mayAsk()) {
+    if (context.mounted &&
+        location.batterySaves &&
+        location.mayAsk(battery: true)) {
       await _askBattery(context, location);
     }
     return true;
@@ -68,7 +70,7 @@ Future<bool> shareLocation(
 Future<void> askForTrip(BuildContext context, LocationSharing location) async {
   final problem = location.problem;
   if (location.isAsking || problem == null && !location.batterySaves) return;
-  if (!location.mayAsk()) return;
+  if (!location.mayAsk(battery: problem == null)) return;
   location.isAsking = true;
   try {
     problem != null
@@ -84,7 +86,14 @@ Future<void> _solve(
   LocationSharing location,
   AccessProblem problem,
 ) async {
-  if (!await _explain(context, problem)) return;
+  // Solved from the notification bar in the meantime: the question goes away.
+  final yes = await _explain(
+    context,
+    problem,
+    until: location,
+    solved: () => location.problem == null,
+  );
+  if (!yes) return;
   problem == AccessProblem.notAllowed
       ? await location.access.request()
       : await location.access.openSettings(problem);
@@ -103,8 +112,15 @@ Future<void> _askBattery(BuildContext context, LocationSharing location) async {
   if (yes) await location.allowBattery();
 }
 
-Future<bool> _explain(BuildContext context, AccessProblem problem) => confirm(
+Future<bool> _explain(
+  BuildContext context,
+  AccessProblem problem, {
+  Listenable? until,
+  bool Function()? solved,
+}) => confirm(
   context,
+  until: until,
+  solved: solved,
   title: switch (problem) {
     AccessProblem.notAllowed => 'Share your location on this trip?',
     AccessProblem.blocked => 'Location is not allowed',

@@ -27,6 +27,9 @@ abstract interface class LocationAccess {
   /// Null when the location can be used now. Shows nothing.
   Future<AccessProblem?> check();
 
+  /// Says something each time Location is switched on or off for the phone.
+  Stream<void> get switched;
+
   /// Shows the phone's own questions, then checks again.
   Future<AccessProblem?> request();
 
@@ -66,6 +69,9 @@ class PhoneLocationAccess implements LocationAccess {
         ? null
         : AccessProblem.off;
   }
+
+  @override
+  Stream<void> get switched => Geolocator.getServiceStatusStream();
 
   @override
   Future<AccessProblem?> request() async {
