@@ -409,9 +409,11 @@ void main() {
       access.now = null;
       await pickUp(t);
       for (var time = 0; time < 2; time++) {
-        access.now = AccessProblem.off;
+        // The phone still gives the old answer when it tells of the change.
         access.switchedNow.add(null);
         await t.pump();
+        access.now = AccessProblem.off;
+        await t.pump(const Duration(seconds: 2));
         await t.pump(const Duration(seconds: 2));
         await t.pumpAndSettle();
         expect(find.text('Location is switched off'), findsOneWidget);
@@ -421,6 +423,7 @@ void main() {
         expect(find.text('Location is switched off'), findsNothing);
         expect(find.textContaining('switched off on this phone'), findsNothing);
         expect(find.text('Confirm pickup'), findsNothing);
+        await t.pump(const Duration(seconds: 3));
       }
       expect(access.settings, isEmpty);
     });

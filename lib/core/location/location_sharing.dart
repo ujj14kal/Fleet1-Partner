@@ -34,17 +34,24 @@ class LocationSharing extends ChangeNotifier {
     // The switch can be used from the notification bar, over the open app.
     if (host != null) {
       _switched = access.switched.listen(
-        (_) => resume(),
+        (_) {
+          resume();
+          // At that very moment the phone may still give the old answer.
+          _lookAgain?.cancel();
+          _lookAgain = Timer(const Duration(seconds: 2), resume);
+        },
         onError: (Object _) {}, // coming back to the app looks as well
       );
     }
   }
 
   StreamSubscription<void>? _switched;
+  Timer? _lookAgain;
 
   @override
   void dispose() {
     _switched?.cancel();
+    _lookAgain?.cancel();
     super.dispose();
   }
 
