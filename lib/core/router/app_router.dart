@@ -23,6 +23,7 @@ import '../models/shipment.dart';
 import '../state/app_scope.dart';
 import '../state/session.dart';
 import '../utils/idempotency.dart';
+import '../errors/error_report.dart';
 
 /// Sends each person to their own screens, and keeps them out of the others.
 /// This is for a clear screen only: the server enforces what each role may do.
@@ -65,6 +66,7 @@ List<GoRoute> _help(String home) => supportRoutes(home, (context) {
     newKey: newKey,
     errorText: messageOf,
     fresh: app.resumed,
+    person: app.session.account?.userId ?? '',
   );
 });
 
@@ -91,6 +93,15 @@ GoRouterRedirect _redirect(Session session) {
 GoRouter buildRouter(Session session) => GoRouter(
   initialLocation: '/',
   refreshListenable: session,
+  // An address that is no page, for example from an old notification.
+  onException: (_, state, router) {
+    noteError(
+      state.error ?? StateError('No page'),
+      what: 'open_page',
+      code: 'NO_PAGE',
+    );
+    router.go('/');
+  },
   redirect: _redirect(session),
   routes: [
     GoRoute(path: '/', pageBuilder: (_, _) => const OpeningPage(StartScreen())),
@@ -189,3 +200,10 @@ StatefulShellRoute _tabs(
     ),
   ),
 );
+
+/// The page that is open, for error reports: `/d/shipment/:id`, without ids.
+String openPage(GoRouter router) {
+  final list = router.routerDelegate.currentConfiguration;
+  final top = list.lastOrNull;
+  return top is ImperativeRouteMatch ? top.matches.fullPath : list.fullPath;
+}

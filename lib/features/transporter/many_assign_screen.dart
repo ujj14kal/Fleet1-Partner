@@ -13,6 +13,7 @@ import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
 import '../../design/design.dart';
 import '../../shared/actions.dart';
+import '../../shared/widgets/pages.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import 'fleet_screen.dart';
 
@@ -394,7 +395,7 @@ class _ManyAssignScreenState extends State<ManyAssignScreen> {
 }
 
 /// All cities, or one of them, with what waits there.
-class _CityPick extends StatelessWidget {
+class _CityPick extends StatefulWidget {
   final String all;
   final int total;
   final double weightKg;
@@ -411,22 +412,48 @@ class _CityPick extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => F1Panel(
-    padding: EdgeInsets.zero,
-    zones: [
-      for (final c in [
-        (null, all, total, weightKg),
-        for (final c in cities) (c.city, c.city, c.count, c.weightKg),
-      ])
-        Semantics(
-          selected: c.$1 == chosen,
-          child: F1Row(
-            title: c.$2,
-            sub: '${shipmentsText(c.$3)} · ${kg(c.$4)}',
-            trailing: F1Radio(selected: c.$1 == chosen),
-            onTap: () => onChosen(c.$1),
-          ),
+  State<_CityPick> createState() => _CityPickState();
+}
+
+class _CityPickState extends State<_CityPick> {
+  String _search = '';
+
+  Widget _row(String? city, String title, int count, double weightKg) =>
+      Semantics(
+        selected: city == widget.chosen,
+        child: F1Row(
+          title: title,
+          sub: '${shipmentsText(count)} · ${kg(weightKg)}',
+          trailing: F1Radio(selected: city == widget.chosen),
+          onTap: () => widget.onChosen(city),
         ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      if (widget.cities.length > kRows)
+        F1Search(
+          placeholder: 'City',
+          onChanged: (text) =>
+              setState(() => _search = text.trim().toLowerCase()),
+        ),
+      Pages(
+        items: [
+          for (final c in widget.cities)
+            if (c.city.toLowerCase().contains(_search)) c,
+        ],
+        of: _search,
+        builder: (cities) => F1Panel(
+          padding: EdgeInsets.zero,
+          zones: [
+            _row(null, widget.all, widget.total, widget.weightKg),
+            for (final c in cities) _row(c.city, c.city, c.count, c.weightKg),
+          ],
+        ),
+      ),
     ],
   );
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/shipment.dart';
+import '../errors/error_report.dart';
 
 /// The trip this phone shares its location for. Saved, so it goes on after the
 /// app was closed. The background service reads the same record.
@@ -58,8 +59,10 @@ class LocationShare {
   static Future<LocationShare?> load() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload(); // the other side may have changed it
+    final saved = prefs.getString(_key);
+    if (saved == null) return null;
     try {
-      final j = jsonDecode(prefs.getString(_key)!) as Map<String, dynamic>;
+      final j = jsonDecode(saved) as Map<String, dynamic>;
       return LocationShare(
         userId: j['user_id'] as String,
         token: j['token'] as String,
@@ -67,7 +70,8 @@ class LocationShare {
         shipments: Map<String, String>.from(j['shipments'] as Map),
         wholeTruck: j['whole_truck'] as bool? ?? false,
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'read_location_share');
       return null;
     }
   }

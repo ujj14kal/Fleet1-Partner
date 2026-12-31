@@ -110,12 +110,24 @@ class _ProfileScreenState extends State<ProfileScreen>
                       ),
                     F1Row(
                       leading: const F1Icon(
+                        F1Icons.alert,
+                        size: 18,
+                        color: F1Colors.ink2,
+                      ),
+                      title: 'Report an issue',
+                      sub: 'Tell FLEET1 what is wrong',
+                      onTap: () => context.push(
+                        account.isDriver ? '/d/support/new' : '/t/support/new',
+                      ),
+                    ),
+                    F1Row(
+                      leading: const F1Icon(
                         F1Icons.settings,
                         size: 18,
                         color: F1Colors.ink2,
                       ),
                       title: 'Help and support',
-                      sub: 'Ask FLEET1, and read the answers',
+                      sub: 'Your issues, and the answers from FLEET1',
                       onTap: () => context.push(
                         account.isDriver ? '/d/support' : '/t/support',
                       ),

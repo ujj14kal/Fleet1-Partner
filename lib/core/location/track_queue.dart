@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'track_point.dart';
+import '../errors/error_report.dart';
 
 /// Points the server has not taken yet, oldest first, kept in a file so they
 /// survive a closed app or an empty battery. A new point adds one line.
@@ -30,8 +31,11 @@ class TrackQueue {
 
   /// File work happens one step after another. A full disk must not stop the
   /// trip: the points are still in memory then.
-  Future<void> _then(Future<void> Function() step) =>
-      _work = _work.then((_) => step()).catchError((Object _) {});
+  Future<void> _then(Future<void> Function() step) => _work = _work
+      .then((_) => step())
+      .catchError(
+        (Object e, StackTrace s) => noteError(e, stack: s, what: 'keep_track'),
+      );
 
   Future<void> open() => _then(() async {
     if (!await _file.exists()) return;

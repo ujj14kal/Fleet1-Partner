@@ -10,6 +10,7 @@ import '../data/partner_repository.dart';
 import '../models/package.dart';
 import '../models/shipment.dart';
 import '../utils/idempotency.dart';
+import '../errors/error_report.dart';
 
 /// One scan that the server has not answered yet.
 class QueuedScan {
@@ -83,12 +84,16 @@ class ScanQueue extends ChangeNotifier {
   Duration _nextRetry = _firstRetry;
   final _random = Random();
   final _results = StreamController<(QueuedScan, ScanResult)>.broadcast();
+  final _refusals = StreamController<QueuedScan>.broadcast();
 
   int get waitingCount => _waiting.length;
   bool get sending => _sending;
 
   /// Answers from the server, as they arrive.
   Stream<(QueuedScan, ScanResult)> get results => _results.stream;
+
+  /// Scans the server has just refused.
+  Stream<QueuedScan> get refusals => _refusals.stream;
 
   List<QueuedScan> waitingFor(String shipmentId, ScanStage stage) => [
     for (final s in _waiting)
@@ -115,7 +120,8 @@ class ScanQueue extends ChangeNotifier {
         ];
         _waiting = all.where((s) => s.refusal == null).toList();
         _refused = all.where((s) => s.refusal != null).toList();
-      } catch (_) {
+      } catch (e, s) {
+        noteError(e, stack: s, what: 'read_waiting_scans');
         // Unreadable storage must not stop the driver from working.
       }
     }
@@ -200,7 +206,9 @@ class ScanQueue extends ChangeNotifier {
       } else {
         _waiting = _waiting.skip(1).toList();
         if (failure != null) {
-          _refused = [..._refused, scan.copyWith(refusal: _refusalOf(failure))];
+          final refused = scan.copyWith(refusal: _refusalOf(failure));
+          _refused = [..._refused, refused];
+          _refusals.add(refused);
         }
         _nextRetry = _firstRetry;
       }
@@ -244,6 +252,7 @@ class ScanQueue extends ChangeNotifier {
   void dispose() {
     _retry?.cancel();
     _results.close();
+    _refusals.close();
     super.dispose();
   }
 }

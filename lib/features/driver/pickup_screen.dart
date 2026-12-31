@@ -1,21 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/data/partner_exception.dart';
+import '../../core/errors/error_report.dart';
 import '../../core/models/many.dart';
 import '../../core/models/shipment.dart';
 import '../../core/models/weight_limits.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/round_session.dart';
+import '../../core/state/scan_queue.dart';
 import '../../core/state/scan_session.dart';
 import '../../core/state/send_action.dart';
 import '../../design/design.dart';
 import '../../shared/actions.dart';
+import '../../shared/widgets/pages.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import 'location_card.dart';
+import 'scan_feel.dart';
 import 'scan_screen.dart';
 
 /// On the list of jobs: pickups with more than one shipment. Nothing while
@@ -52,60 +55,66 @@ class _PickupRoundCardsState extends State<PickupRoundCards> {
       if (mounted) {
         setState(() => _rounds = [...all.where((r) => r.shipments > 1)]);
       }
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'pickup_rounds');
       // The list below says what is wrong with the network.
     }
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      for (final r in _rounds)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: AppCard(
-            onTap: () => context.push('/d/pickup?first=${r.id}'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  spacing: 12,
-                  children: [
-                    const F1Icon(F1Icons.pickup, color: F1Colors.navy),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Pickup in ${r.city}', style: F1Text.name),
-                          Text(
-                            '${shipmentsText(r.shipments)} together · '
-                            '${kg(r.weightKg)}',
-                            style: F1Text.sub,
-                          ),
-                        ],
+  Widget build(BuildContext context) => Pages(
+    items: _rounds,
+    size: kBookings,
+    padding: const EdgeInsets.only(bottom: 12),
+    builder: (rounds) => Column(
+      children: [
+        for (final r in rounds)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: AppCard(
+              onTap: () => context.push('/d/pickup?first=${r.id}'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    spacing: 12,
+                    children: [
+                      const F1Icon(F1Icons.pickup, color: F1Colors.navy),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Pickup in ${r.city}', style: F1Text.name),
+                            Text(
+                              '${shipmentsText(r.shipments)} together · '
+                              '${kg(r.weightKg)}',
+                              style: F1Text.sub,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const F1Icon(
-                      F1Icons.chevron,
-                      size: 18,
-                      color: F1Colors.ink3,
+                      const F1Icon(
+                        F1Icons.chevron,
+                        size: 18,
+                        color: F1Colors.ink3,
+                      ),
+                    ],
+                  ),
+                  if (r.scanned > 0) ...[
+                    const SizedBox(height: 12),
+                    ExcludeSemantics(child: F1Meter(r.scanned / r.packages)),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${r.scanned} of ${packagesText(r.packages)} scanned',
+                      style: F1Text.sub,
                     ),
                   ],
-                ),
-                if (r.scanned > 0) ...[
-                  const SizedBox(height: 12),
-                  ExcludeSemantics(child: F1Meter(r.scanned / r.packages)),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${r.scanned} of ${packagesText(r.packages)} scanned',
-                    style: F1Text.sub,
-                  ),
                 ],
-              ],
+              ),
             ),
           ),
-        ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -244,11 +253,21 @@ class _PickupScreenState extends State<PickupScreen> {
                 body: 'Your shipments are under Jobs.',
               )
             else
-              for (final r in rounds)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: _card(r),
+              Pages(
+                items: rounds,
+                size: kBookings,
+                padding: EdgeInsets.zero,
+                builder: (rounds) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final r in rounds)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _card(r),
+                      ),
+                  ],
                 ),
+              ),
           ],
         ),
       ),
@@ -382,9 +401,21 @@ class _RoundScanScreenState extends State<RoundScanScreen> {
   final _package = TextEditingController();
   final _code = TextEditingController();
   final _scroll = ScrollController();
+  late final StreamSubscription<QueuedScan> _refusals;
+
+  @override
+  void initState() {
+    super.initState();
+    _refusals = _app.scans.refusals.listen((s) {
+      if (s.shipmentId == RoundSession.place) {
+        unawaited(ScanFeel.of(accepted: false));
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _refusals.cancel();
     _session.dispose();
     _package.dispose();
     _code.dispose();
@@ -395,9 +426,7 @@ class _RoundScanScreenState extends State<RoundScanScreen> {
   Future<void> _scan(String text) async => _feel(await _session.scan(text));
 
   void _feel(ScanFeedback feedback) {
-    unawaited(
-      feedback.ok ? HapticFeedback.lightImpact() : HapticFeedback.vibrate(),
-    );
+    unawaited(ScanFeel.of(accepted: feedback.ok));
     // The answer is at the top, above the boxes for typing.
     if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
   }

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
 import 'track_point.dart';
+import '../errors/error_report.dart';
 
 enum SendOutcome {
   /// The server has the points.
@@ -42,6 +43,7 @@ typedef SendPoints =
 /// Calls `send_truck_positions` with the trip's own token. The driver's login
 /// is not used, so nothing here can disturb it or run out during a long trip.
 class PointSender {
+  static const _what = 'send_truck_positions';
   final Uri _address;
   final String _key;
   final http.Client _client;
@@ -63,17 +65,28 @@ class PointSender {
             body: jsonEncode({'p_token': token, 'p_points': points}),
           )
           .timeout(const Duration(seconds: 15));
-      if (r.statusCode == 400) return const SendAnswer(SendOutcome.refused);
-      if (r.statusCode != 200) return const SendAnswer.busy();
+      if (r.statusCode != 200) {
+        noteError(
+          HttpException('The server answered ${r.statusCode}'),
+          what: _what,
+          code: '${r.statusCode}',
+          expected: false,
+        );
+        return r.statusCode == 400
+            ? const SendAnswer(SendOutcome.refused)
+            : const SendAnswer.busy();
+      }
       final j = jsonDecode(r.body) as Map<String, dynamic>;
       if (j['active'] != true) return const SendAnswer(SendOutcome.ended);
       final wait = j['wait_seconds'] as num?;
       return wait == null
           ? const SendAnswer(SendOutcome.taken)
           : SendAnswer(SendOutcome.later, Duration(seconds: wait.toInt()));
-    } on TimeoutException {
+    } on TimeoutException catch (e) {
+      noteError(e, what: _what);
       return const SendAnswer.busy();
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: _what);
       return later;
     }
   }

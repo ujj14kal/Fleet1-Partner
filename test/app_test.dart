@@ -10,6 +10,7 @@ import 'package:fleet1_driver/core/state/session.dart';
 import 'package:fleet1_driver/design/design.dart';
 import 'package:fleet1_driver/features/driver/scan_screen.dart';
 import 'package:fleet1_driver/main.dart';
+import 'package:fleet1_driver/shared/widgets/partner_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -61,6 +62,20 @@ void main() {
 
   Future<void> tapText(WidgetTester tester, String text) =>
       tapOn(tester, find.text(text));
+
+  /// Turns the pages of a list until [what] is on one.
+  Future<void> seeNext(WidgetTester tester, Finder what) async {
+    for (var i = 0; i < 20 && what.evaluate().isEmpty; i++) {
+      await tester.scrollUntilVisible(
+        find.text('See next'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tapText(tester, 'See next');
+    }
+    await tester.ensureVisible(what);
+    await tester.pumpAndSettle();
+  }
 
   Future<void> tapRoute(WidgetTester tester, String from, String to) =>
       tapOn(tester, route(from, to));
@@ -203,11 +218,7 @@ void main() {
     expect((await repo.fleet()).trucks.first.isActive, isFalse);
 
     // Busy trucks cannot be stopped.
-    await t.scrollUntilVisible(
-      find.text('XX 00 AA 0001'),
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
+    await seeNext(t, find.text('XX 00 AA 0001'));
     await tapText(t, 'XX 00 AA 0001');
     await t.drag(find.byType(ListView), const Offset(0, -600));
     await t.pumpAndSettle();
@@ -400,22 +411,18 @@ void main() {
     expect(route('Noida', 'Chandigarh'), findsNothing);
   });
 
-  testWidgets('scrolling loads the next page', (t) async {
+  testWidgets('three at a time, the next page of the server in time', (
+    t,
+  ) async {
     await start(t, managerEmail);
     await tapOn(t, find.text('Assigned').last);
     await tapText(t, 'Delivered');
     final before = repo.calls;
-    final position = t
-        .state<ScrollableState>(
-          find.descendant(
-            of: find.byType(ListView).last,
-            matching: find.byType(Scrollable),
-          ),
-        )
-        .position;
-    expect(repo.calls, before);
-    position.jumpTo(position.maxScrollExtent);
-    await t.pumpAndSettle();
+    expect(find.byType(ShipmentCard), findsNWidgets(3));
+    for (var i = 0; i < 5; i++) {
+      await tapText(t, 'See next');
+      expect(find.byType(ShipmentCard), findsNWidgets(3));
+    }
     expect(repo.calls, before + 1);
   });
 
@@ -456,12 +463,7 @@ void main() {
     await tapText(t, 'Fleet');
     await t.pumpAndSettle();
     final before = repo.calls;
-    final list = find.byType(Scrollable).last;
-    await t.scrollUntilVisible(
-      find.text(all.last.number),
-      300,
-      scrollable: list,
-    );
+    await seeNext(t, find.text(all.last.number));
     expect(repo.calls, before + 1, reason: 'one more page');
     // The search asks the server, not only the rows on screen.
     await t.enterText(

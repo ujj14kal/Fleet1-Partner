@@ -1,17 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/data/partner_exception.dart';
 import '../../core/models/package.dart';
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/state/scan_queue.dart';
 import '../../core/state/scan_session.dart';
 import '../../design/design.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../../shared/widgets/shipment_loader.dart';
 import 'scan_camera.dart';
+import 'scan_feel.dart';
 
 class ScanScreen extends StatelessWidget {
   final String shipmentId;
@@ -55,15 +56,22 @@ class _ScanViewState extends State<_ScanView> {
   final _code = TextEditingController();
   final _scroll = ScrollController();
   ScanFeedback? _last;
+  late final StreamSubscription<QueuedScan> _refusals;
 
   @override
   void initState() {
     super.initState();
     _session.load();
+    _refusals = _app.scans.refusals.listen((s) {
+      if (s.shipmentId == widget.shipment.id && s.stage == widget.stage) {
+        unawaited(ScanFeel.of(accepted: false));
+      }
+    });
   }
 
   @override
   void dispose() {
+    _refusals.cancel();
     _session.dispose();
     _number.dispose();
     _code.dispose();
@@ -74,9 +82,7 @@ class _ScanViewState extends State<_ScanView> {
   Future<void> _scan(String text) async => _show(await _session.scan(text));
 
   void _show(ScanFeedback feedback) {
-    unawaited(
-      feedback.ok ? HapticFeedback.lightImpact() : HapticFeedback.vibrate(),
-    );
+    unawaited(ScanFeel.of(accepted: feedback.ok));
     if (!mounted) return;
     setState(() => _last = feedback);
     // The answer is at the top, above the boxes for typing.

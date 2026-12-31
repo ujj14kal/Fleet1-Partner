@@ -3,15 +3,20 @@ import 'package:flutter/material.dart';
 import '../../core/data/partner_exception.dart';
 import '../../core/state/paged_list.dart';
 import '../../design/design.dart';
+import 'pages.dart';
 import 'partner_widgets.dart';
 
-/// Shows a [PagedList]: loading, empty, failed, and the next page on scroll.
-class PagedListView<T> extends StatelessWidget {
+/// Shows a [PagedList], [size] rows at a time: loading, empty, failed, and
+/// Back and See next. The server's next rows are fetched before they are needed.
+class PagedListView<T> extends StatefulWidget {
   final PagedList<T> list;
   final Widget Function(BuildContext, T) itemBuilder;
   final F1Icons emptyIcon;
   final String emptyTitle, emptyText;
   final Widget? header;
+
+  /// Rows shown at once.
+  final int size;
 
   /// Over the whole width, on top of [header]: a search box in the list.
   final Widget? above;
@@ -33,62 +38,141 @@ class PagedListView<T> extends StatelessWidget {
     this.above,
     this.groupTitle,
     this.arrange,
+    this.size = kRows,
   });
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: list,
-    builder: (context, _) {
-      final items = arrange?.call(list.items) ?? list.items;
-      final Widget? instead = items.isNotEmpty
-          ? null
-          : list.error != null
-          ? LoadFailed(list.error!, onRetry: list.refresh)
-          : !list.loadedOnce
-          ? const LoadingCards()
-          : F1Empty(icon: emptyIcon, title: emptyTitle, body: emptyText);
-      return RefreshIndicator(
-        color: F1Colors.navy,
-        onRefresh: list.refresh,
-        child: ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(0, above == null ? 20 : 16, 0, 24),
-          itemCount: items.length + 2,
-          itemBuilder: (context, i) {
-            if (i == 0) return _top(instead);
-            if (i == items.length + 1) return _side(_bottom());
-            // Four rows before the end, so scrolling does not have to wait.
-            if (i > items.length - 4) _loadNext();
-            final item = items[i - 1];
-            final title = groupTitle?.call(i == 1 ? null : items[i - 2], item);
-            return Padding(
+  State<PagedListView<T>> createState() => _PagedListViewState<T>();
+}
+
+class _PagedListViewState<T> extends State<PagedListView<T>> {
+  PagedList<T> get list => widget.list;
+  int get _size => widget.size;
+  int _page = 0;
+
+  /// See next was pressed before the rows were here.
+  bool _wanted = false;
+
+  /// A whole page, or the last rows there are: never half a page that fills up
+  /// later.
+  bool get _hasNext =>
+      list.items.length > (_page + 1) * _size &&
+      (!list.hasMore || list.items.length >= (_page + 2) * _size);
+
+  @override
+  void initState() {
+    super.initState();
+    list.addListener(_changed);
+    _ahead();
+  }
+
+  @override
+  void didUpdateWidget(covariant PagedListView<T> old) {
+    super.didUpdateWidget(old);
+    if (old.list == list) return;
+    old.list.removeListener(_changed);
+    list.addListener(_changed);
+    _page = 0;
+    _wanted = false;
+    _ahead();
+  }
+
+  @override
+  void dispose() {
+    list.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final count = list.items.length;
+    setState(() {
+      // A new search or filter, or rows that left this list.
+      if (_page * _size >= count) _page = count == 0 ? 0 : (count - 1) ~/ _size;
+      if (count == 0) _wanted = false;
+      if (_wanted && _hasNext) {
+        _page++;
+        _wanted = false;
+      }
+      if (!list.hasMore) _wanted = false;
+    });
+    _ahead();
+  }
+
+  /// Fetches the page after this one, so See next does not have to wait.
+  void _ahead() {
+    if (list.loading || list.items.length >= (_page + 2) * _size) return;
+    // After an error, wait for the user to press the button.
+    if (!list.hasMore || list.moreError != null || list.loadingMore) return;
+    Future.microtask(() {
+      if (mounted) list.loadMore();
+    });
+  }
+
+  void _next() {
+    setState(() => _hasNext ? _page++ : _wanted = true);
+    if (_wanted) {
+      list.loadMore();
+    } else {
+      _ahead();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.arrange?.call(list.items) ?? list.items;
+    final rows = all.skip(_page * _size).take(_size).toList();
+    final Widget? instead = all.isNotEmpty
+        ? null
+        : list.error != null
+        ? LoadFailed(list.error!, onRetry: list.refresh)
+        : !list.loadedOnce
+        ? const LoadingCards()
+        : F1Empty(
+            icon: widget.emptyIcon,
+            title: widget.emptyTitle,
+            body: widget.emptyText,
+          );
+    return RefreshIndicator(
+      color: F1Colors.navy,
+      onRefresh: list.refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(0, widget.above == null ? 20 : 16, 0, 24),
+        children: [
+          _top(instead),
+          for (final (i, item) in rows.indexed)
+            Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (title != null)
+                  if (widget.groupTitle?.call(i == 0 ? null : rows[i - 1], item)
+                      case final title?)
                     Transform.translate(
                       // The heading is taller than its words.
-                      offset: Offset(0, i == 1 ? -8 : 0),
+                      offset: Offset(0, i == 0 ? -8 : 0),
                       child: F1ListHead(title),
                     ),
-                  itemBuilder(context, item),
+                  widget.itemBuilder(context, item),
                 ],
               ),
-            );
-          },
-        ),
-      );
-    },
-  );
+            ),
+          _side(_bottom()),
+        ],
+      ),
+    );
+  }
 
   Widget _top(Widget? instead) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (above != null)
-        Padding(padding: const EdgeInsets.only(bottom: 16), child: above),
-      if (header != null) _side(header!),
+      if (widget.above != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: widget.above,
+        ),
+      if (widget.header != null) _side(widget.header!),
       if (instead == null && list.error != null)
         _side(
           Padding(
@@ -110,24 +194,37 @@ class PagedListView<T> extends StatelessWidget {
     child: child,
   );
 
-  void _loadNext() {
-    // After an error, wait for the user to press the button.
-    if (!list.hasMore || list.moreError != null || list.loadingMore) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => list.loadMore());
-  }
-
   Widget _bottom() {
-    if (list.moreError != null) {
-      return Notice(
-        messageOf(list.moreError!),
-        kind: NoticeKind.warning,
-        actionLabel: 'Load more',
-        onAction: list.loadMore,
-      );
+    final here = list.items.length;
+    if (here <= _size && !list.hasMore || here == 0) {
+      return const SizedBox.shrink();
     }
-    if (!list.hasMore || list.items.isEmpty) return const SizedBox.shrink();
-    _loadNext();
-    return const LoadingCards(heights: [108]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_wanted && list.moreError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Notice(
+              messageOf(list.moreError!),
+              kind: NoticeKind.warning,
+              actionLabel: 'Try again',
+              onAction: list.loadMore,
+            ),
+          ),
+        PageBar(
+          text: pageText(_page, _size, here, more: list.hasMore),
+          turning: _wanted && list.loadingMore,
+          onBack: _page == 0
+              ? null
+              : () => setState(() {
+                  _page--;
+                  _wanted = false;
+                }),
+          onNext: _hasNext || list.hasMore ? _next : null,
+        ),
+      ],
+    );
   }
 }
 
