@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/errors/error_report.dart';
+import '../../core/phone/phone_settings.dart';
 import '../../design/design.dart';
 
 /// Live camera that reports each QR once while it stays in view.
@@ -31,6 +32,9 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
   double _zoom = 0;
   double _zoomAtPinch = 0;
 
+  /// The phone was asked, or its settings opened, to allow the camera.
+  bool _allowing = false;
+
   @override
   void initState() {
     super.initState();
@@ -53,12 +57,29 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The permission question also pauses the app; leave the camera alone then.
-    if (!_controller.value.hasCameraPermission) return;
+    if (!_controller.value.hasCameraPermission) {
+      if (state == AppLifecycleState.resumed && _allowing) {
+        unawaited(_startIfAllowed());
+      }
+      return;
+    }
     if (state == AppLifecycleState.resumed) {
       unawaited(_restart());
     } else if (state == AppLifecycleState.inactive) {
       unawaited(_controller.stop());
     }
+  }
+
+  Future<void> _allow() async {
+    _allowing = true;
+    await PhoneSettings.turnOn(PhoneSetting.camera);
+  }
+
+  /// Back from the phone's question or settings.
+  Future<void> _startIfAllowed() async {
+    if (!await PhoneSettings.allowed(PhoneSetting.camera) || !mounted) return;
+    _allowing = false;
+    await _controller.start();
   }
 
   /// The camera forgets its zoom when it stops.
@@ -115,6 +136,28 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
         onPressed: enabled ? () => _setZoom(_zoom + step) : null,
       );
 
+  Widget _trouble(bool notAllowed) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          Text(
+            notAllowed
+                ? 'Allow the camera to scan, or type what is printed on the '
+                      'label below.'
+                : 'The camera is not available here. Type what is printed on '
+                      'the label below.',
+            textAlign: TextAlign.center,
+            style: F1Text.body.copyWith(color: F1Colors.onNavy),
+          ),
+          if (notAllowed) F1Button('Allow the camera', onPressed: _allow),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
@@ -122,23 +165,7 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
       MobileScanner(
         controller: _controller,
         onDetect: _onDetect,
-        errorBuilder: (_, error) => ColoredBox(
-          color: F1Colors.ink,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                error.errorCode == MobileScannerErrorCode.permissionDenied
-                    ? 'Allow the camera for Fleet1 Network in your phone '
-                          'settings, or type what is printed on the label below.'
-                    : 'The camera is not available here. Type what is '
-                          'printed on the label below.',
-                textAlign: TextAlign.center,
-                style: F1Text.body.copyWith(color: F1Colors.onNavy),
-              ),
-            ),
-          ),
-        ),
+        errorBuilder: (_, error) => ColoredBox(color: F1Colors.ink),
       ),
       Positioned.fill(
         child: GestureDetector(
@@ -146,6 +173,16 @@ class _ScanCameraState extends State<ScanCamera> with WidgetsBindingObserver {
           onScaleStart: (_) => _zoomAtPinch = _zoom,
           onScaleUpdate: _pinch,
         ),
+      ),
+      // Above the pinching, so that its button can be tapped.
+      ValueListenableBuilder(
+        valueListenable: _controller,
+        builder: (_, state, _) => switch (state.error) {
+          null => const SizedBox.shrink(),
+          final error => _trouble(
+            error.errorCode == MobileScannerErrorCode.permissionDenied,
+          ),
+        },
       ),
       Positioned(
         left: 8,

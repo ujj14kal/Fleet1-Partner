@@ -11,6 +11,7 @@ import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
 import '../../design/design.dart';
 import '../../shared/widgets/fresh_when_seen.dart';
+import '../../shared/widgets/notifications_off.dart';
 import '../../shared/widgets/partner_widgets.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -197,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen>
     final running = [..._active.where((x) => !x.needsTruck).take(5)];
     return [
       const SampleNotice(),
+      const NotificationsOffNotice(),
       if (_error != null) ...[
         Notice(
           messageOf(_error!),

@@ -46,6 +46,7 @@ class FakeAccess implements LocationAccess {
   AccessProblem? afterAsking;
   int asked = 0;
   final List<AccessProblem> settings = [];
+  bool saves = false;
   int battery = 0;
 
   @override
@@ -60,7 +61,12 @@ class FakeAccess implements LocationAccess {
   Future<void> openSettings(AccessProblem problem) async =>
       settings.add(problem);
   @override
-  Future<void> openBatterySettings() async => battery++;
+  Future<bool> batterySaves() async => saves;
+  @override
+  Future<void> allowBattery() async {
+    battery++;
+    saves = false;
+  }
 }
 
 void main() {
@@ -197,11 +203,9 @@ void main() {
     test('app closed: goes on. Force stop or restart: starts again', () async {
       await reopen();
       expect(host.starts, 1, reason: 'the service was still running');
-      expect(services.location.wasStopped, isFalse);
       host.running = null;
       await reopen();
       expect(host.running!.shipments.keys, [trip.id]);
-      expect(services.location.wasStopped, isTrue);
     });
 
     test('ended by the server while the app was closed: stays off', () async {
@@ -321,7 +325,7 @@ void main() {
       access.now = AccessProblem.off;
       await pickUp(t);
       expect(find.text('Location is switched off'), findsOneWidget);
-      await tapText(t, 'Open settings');
+      await tapText(t, 'Switch on');
       expect(access.settings, [AccessProblem.off]);
       expect(host.running, isNull);
       access.now = null;
@@ -342,6 +346,55 @@ void main() {
       await services.location.start(s);
       await services.location.saw(s);
       expect(host.running!.shipments.keys, [smallPickup]);
+    });
+
+    testWidgets('battery saving: asked at once, and the warning goes', (
+      t,
+    ) async {
+      access
+        ..now = null
+        ..saves = true;
+      await pickUp(t);
+      expect(find.text('Keep sharing with the screen off'), findsOneWidget);
+      await tapText(t, 'Go back');
+      expect(host.running, isNotNull);
+      expect(find.textContaining('may stop the sharing'), findsOneWidget);
+      // Not asked again and again.
+      await services.location.resume();
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+      expect(find.text('Keep sharing with the screen off'), findsNothing);
+      await tapText(t, 'Allow');
+      expect(access.battery, 1);
+      expect(find.textContaining('may stop the sharing'), findsNothing);
+    });
+
+    testWidgets('battery allowed in the settings: the warning goes', (t) async {
+      access
+        ..now = null
+        ..saves = true;
+      await pickUp(t);
+      await tapText(t, 'Go back');
+      access.saves = false;
+      await services.location.resume();
+      await t.pumpAndSettle();
+      expect(find.textContaining('may stop the sharing'), findsNothing);
+      await t.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('switched off on the way: the app asks by itself', (t) async {
+      access.now = null;
+      await pickUp(t);
+      access.now = AccessProblem.off;
+      host.tell(const TrackStatus(trouble: LocationTrouble.off));
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+      expect(find.text('Location is switched off'), findsOneWidget);
+      expect(find.textContaining('switched off on this phone'), findsOneWidget);
+      access.now = null; // the phone switches it on
+      await tapText(t, 'Switch on');
+      expect(access.settings, [AccessProblem.off]);
+      expect(find.textContaining('switched off on this phone'), findsNothing);
     });
 
     testWidgets('allowed already: no questions', (t) async {

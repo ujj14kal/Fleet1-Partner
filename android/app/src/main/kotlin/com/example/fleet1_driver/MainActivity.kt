@@ -28,6 +28,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fleet1/phone_settings")
+            .setMethodCallHandler(PhoneSettings(this))
         // Called by lib/features/driver/scan_feel.dart.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fleet1/scan_feel")
             .setMethodCallHandler { call, result ->

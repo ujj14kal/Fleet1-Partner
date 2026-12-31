@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -17,6 +19,7 @@ import 'core/router/app_router.dart';
 import 'core/state/app_scope.dart';
 import 'core/state/session.dart';
 import 'core/theme/app_theme.dart';
+import 'features/driver/location_card.dart' show askForTrip;
 import 'shared/widgets/partner_widgets.dart' show showMessage;
 
 Future<void> main() async {
@@ -83,6 +86,29 @@ class _PartnerAppState extends State<PartnerApp> {
     );
   }
 
+  Timer? _asking;
+
+  /// Something keeps the running trip from being shared: ask for it at once,
+  /// when the page of the moment has settled.
+  void _askForTrip() {
+    final location = widget.services.location;
+    final needed = location.problem != null || location.batterySaves;
+    if (!needed) {
+      _asking?.cancel();
+      _asking = null;
+      return;
+    }
+    if (_asking?.isActive ?? false) return;
+    _asking = Timer(const Duration(seconds: 1), () {
+      final context = _router.routerDelegate.navigatorKey.currentContext;
+      if (context == null ||
+          widget.services.session.status != SessionStatus.signedIn) {
+        return;
+      }
+      unawaited(askForTrip(context, location));
+    });
+  }
+
   void _onNews(PhoneNews news, bool tapped) {
     widget.services.resumed.value++;
     if (tapped) {
@@ -105,6 +131,7 @@ class _PartnerAppState extends State<PartnerApp> {
         if (context != null) showMessage(context, words);
       };
     widget.services.onNews = _onNews;
+    widget.services.location.addListener(_askForTrip);
     widget.services.session
       ..addListener(_startPush)
       ..restore();
@@ -113,6 +140,8 @@ class _PartnerAppState extends State<PartnerApp> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _asking?.cancel();
+    widget.services.location.removeListener(_askForTrip);
     widget.services.session.removeListener(_startPush);
     _router.dispose();
     super.dispose();

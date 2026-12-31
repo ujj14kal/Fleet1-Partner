@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/shipment.dart';
 import '../../core/state/app_scope.dart';
+import '../../shared/widgets/notifications_off.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../../shared/widgets/shipment_list.dart';
 import 'location_card.dart';
@@ -27,6 +28,7 @@ class JobsScreen extends StatelessWidget {
           const SampleNotice(),
           WaitingScans(queue: AppScope.of(context).scans),
           const LocationProblemNotice(),
+          const NotificationsOffNotice(),
           const PickupRoundCards(),
         ],
       ),
