@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
+
+import '../phone/phone_settings.dart';
 
 /// What stands between the app and the phone's location.
 enum AccessProblem {
@@ -26,11 +30,15 @@ abstract interface class LocationAccess {
   /// Shows the phone's own questions, then checks again.
   Future<AccessProblem?> request();
 
-  /// The place in the settings where [problem] can be solved.
+  /// The phone's own question for [problem], or the place in the settings where
+  /// it can be solved.
   Future<void> openSettings(AccessProblem problem);
 
-  /// The app's page in the settings, which has the battery choice.
-  Future<void> openBatterySettings();
+  /// Whether the phone's battery saving may stop the sharing.
+  Future<bool> batterySaves();
+
+  /// The phone asks whether the app may go on in the background.
+  Future<void> allowBattery();
 }
 
 /// "While using the app" is enough: sharing starts with the app open and a
@@ -75,11 +83,53 @@ class PhoneLocationAccess implements LocationAccess {
 
   @override
   Future<void> openSettings(AccessProblem problem) async {
-    problem == AccessProblem.off
-        ? await Geolocator.openLocationSettings()
+    if (problem == AccessProblem.off) return _switchOn();
+    Platform.isAndroid
+        ? await PhoneSettings.turnOn(PhoneSetting.exactLocation)
         : await Geolocator.openAppSettings();
   }
 
+  /// Asking for a position while Location is off makes Google's services offer
+  /// to switch it on, right there. Phones without them get the settings page.
+  Future<void> _switchOn() async {
+    if (!Platform.isAndroid) {
+      await Geolocator.openLocationSettings();
+      return;
+    }
+    final clock = Stopwatch()..start();
+    var ended = false;
+    unawaited(
+      Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              timeLimit: Duration(minutes: 1),
+            ),
+          )
+          .then<void>((_) {}, onError: (Object _) {})
+          .whenComplete(() => ended = true),
+    );
+    while (!ended && !await Geolocator.isLocationServiceEnabled()) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    // Nobody reads and answers a question that fast: there was none.
+    if (ended &&
+        clock.elapsedMilliseconds < 700 &&
+        !await Geolocator.isLocationServiceEnabled()) {
+      await Geolocator.openLocationSettings();
+    }
+  }
+
   @override
-  Future<void> openBatterySettings() => Geolocator.openAppSettings();
+  Future<bool> batterySaves() async =>
+      Platform.isAndroid &&
+      !await FlutterForegroundTask.isIgnoringBatteryOptimizations;
+
+  @override
+  Future<void> allowBattery() async {
+    try {
+      await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+    } on PlatformException {
+      // A phone without that question.
+      await Geolocator.openAppSettings();
+    }
+  }
 }

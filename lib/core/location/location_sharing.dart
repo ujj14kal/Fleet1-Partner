@@ -34,7 +34,8 @@ class LocationSharing extends ChangeNotifier {
   LocationShare? _share;
   TrackStatus _status = const TrackStatus();
   AccessProblem? _problem;
-  bool _wasStopped = false;
+  bool _batterySaves = false;
+  DateTime? _askedAt;
   String? _userId;
   (Shipment, bool)? _wanted;
 
@@ -68,8 +69,27 @@ class LocationSharing extends ChangeNotifier {
         LocationTrouble.notAllowed => AccessProblem.notAllowed,
       };
 
-  /// The phone closed the sharing on its own. Its battery saving often does.
-  bool get wasStopped => _wasStopped;
+  /// The phone's battery saving may stop the sharing.
+  bool get batterySaves => _share != null && _batterySaves;
+
+  /// True while a step of the trip already asks for what is missing.
+  bool isAsking = false;
+
+  /// Whether the app may ask by itself now. Not again for ten minutes, so that
+  /// nobody who said no is asked at every turn.
+  bool mayAsk() {
+    final before = _askedAt, now = DateTime.now();
+    if (before != null && now.difference(before).inMinutes < 10) return false;
+    _askedAt = now;
+    return true;
+  }
+
+  /// Shows the phone's question about battery saving.
+  Future<void> allowBattery() async {
+    await access.allowBattery();
+    _batterySaves = await access.batterySaves();
+    notifyListeners();
+  }
 
   /// Called at sign-in, or with null at sign-out.
   Future<void> open(Account? account) async {
@@ -119,10 +139,12 @@ class LocationSharing extends ChangeNotifier {
     if (saved == null) return _forget(); // ended while the app was closed
     _share = saved;
     _problem = await access.check();
-    if (_problem == null && !await host.isRunning) {
-      _wasStopped = true;
-      await host.start(saved);
+    // Solved: the warning goes now, not with the next report of the truck.
+    if (_problem == null) {
+      _status = TrackStatus(waiting: _status.waiting, sentAt: _status.sentAt);
     }
+    _batterySaves = await access.batterySaves();
+    if (_problem == null && !await host.isRunning) await host.start(saved);
     notifyListeners();
   }
 
@@ -167,6 +189,7 @@ class LocationSharing extends ChangeNotifier {
     _problem = null;
     await _share!.save();
     final started = await host.start(_share!);
+    _batterySaves = await access.batterySaves();
     notifyListeners();
     if (!started) throw const PartnerException(ErrorCode.unknown);
   }
@@ -216,7 +239,6 @@ class LocationSharing extends ChangeNotifier {
     _share = null;
     _status = const TrackStatus();
     _problem = null;
-    _wasStopped = false;
     notifyListeners();
   }
 }

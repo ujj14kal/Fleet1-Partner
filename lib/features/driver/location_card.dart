@@ -32,6 +32,7 @@ Future<bool> shareLocation(
       location.problem == null) {
     return true;
   }
+  location.isAsking = true;
   try {
     var problem = await location.access.check();
     if (problem == AccessProblem.notAllowed) {
@@ -40,21 +41,66 @@ Future<bool> shareLocation(
       // The person just said no. The red card stays for a change of mind.
       if (problem == AccessProblem.notAllowed) return true;
     }
-    if (problem == null) {
-      await location.start(s, wholeTruck: wholeTruck);
-      return true;
+    if (problem != null) {
+      // The phone may show its settings. Sharing then starts on the way back.
+      if (!context.mounted || !await _explain(context, problem)) return true;
+      location.startAfterSettings(s, wholeTruck: wholeTruck);
+      await location.access.openSettings(problem);
+      if (await location.access.check() != null) return false;
     }
-    // Only the settings can solve it. Sharing starts on the way back.
-    if (!context.mounted || !await _explain(context, problem)) return true;
-    location.startAfterSettings(s, wholeTruck: wholeTruck);
-    await location.access.openSettings(problem);
-    return false;
+    await location.start(s, wholeTruck: wholeTruck);
+    if (context.mounted && location.batterySaves && location.mayAsk()) {
+      await _askBattery(context, location);
+    }
+    return true;
   } on PartnerException catch (e) {
     if (context.mounted) {
       showMessage(context, 'Location is not shared yet. ${e.message}');
     }
     return true;
+  } finally {
+    location.isAsking = false;
   }
+}
+
+/// Asks right away for whatever keeps a running trip from being shared. The
+/// app calls it by itself; the cards stay for those who say no.
+Future<void> askForTrip(BuildContext context, LocationSharing location) async {
+  final problem = location.problem;
+  if (location.isAsking || problem == null && !location.batterySaves) return;
+  if (!location.mayAsk()) return;
+  location.isAsking = true;
+  try {
+    problem != null
+        ? await _solve(context, location, problem)
+        : await _askBattery(context, location);
+  } finally {
+    location.isAsking = false;
+  }
+}
+
+Future<void> _solve(
+  BuildContext context,
+  LocationSharing location,
+  AccessProblem problem,
+) async {
+  if (!await _explain(context, problem)) return;
+  problem == AccessProblem.notAllowed
+      ? await location.access.request()
+      : await location.access.openSettings(problem);
+  await location.resume();
+}
+
+Future<void> _askBattery(BuildContext context, LocationSharing location) async {
+  final yes = await confirm(
+    context,
+    title: 'Keep sharing with the screen off',
+    text:
+        'To save battery, this phone may stop your location in the middle of '
+        'the trip. Tap "Allow" on the next question to prevent that.',
+    action: 'Continue',
+  );
+  if (yes) await location.allowBattery();
 }
 
 Future<bool> _explain(BuildContext context, AccessProblem problem) => confirm(
@@ -76,7 +122,11 @@ Future<bool> _explain(BuildContext context, AccessProblem problem) => confirm(
     AccessProblem.off =>
       'Switch on Location on this phone, so the customer can see the truck.',
   },
-  action: problem == AccessProblem.notAllowed ? 'Continue' : 'Open settings',
+  action: switch (problem) {
+    AccessProblem.notAllowed => 'Continue',
+    AccessProblem.off => 'Switch on',
+    _ => 'Open settings',
+  },
 );
 
 /// How the sharing for one shipment is going. Shown while the truck is at work for it.
@@ -122,14 +172,14 @@ class LocationCard extends StatelessWidget {
                     'itself after delivery.',
                     kind: NoticeKind.success,
                   ),
-            if (location.wasStopped) ...[
+            if (location.batterySaves) ...[
               const SizedBox(height: 10),
               Notice(
-                'The phone had stopped the sharing. To prevent this, open '
-                'Battery on the next page and choose "Unrestricted".',
+                'To save battery, this phone may stop the sharing when the '
+                'screen is off.',
                 kind: NoticeKind.warning,
-                actionLabel: 'Battery settings',
-                onAction: location.access.openBatterySettings,
+                actionLabel: 'Allow',
+                onAction: location.allowBattery,
               ),
             ],
           ],
@@ -164,8 +214,8 @@ class LocationProblemNotice extends StatelessWidget {
           child: Notice(
             _problemText(problem),
             kind: NoticeKind.error,
-            actionLabel: 'Settings',
-            onAction: () => location.access.openSettings(problem),
+            actionLabel: 'Turn on',
+            onAction: () => _solve(context, location, problem),
           ),
         );
       },

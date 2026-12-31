@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fleet1_driver/core/phone/phone_settings.dart';
 import 'package:fleet1_driver/core/state/scan_queue.dart';
 import 'package:fleet1_driver/core/models/package.dart';
 import 'package:fleet1_driver/core/models/shipment.dart';
@@ -18,6 +19,7 @@ class _Camera extends MobileScannerPlatform {
   final codes = StreamController<BarcodeCapture?>.broadcast();
   final zooms = <double>[];
   int starts = 0;
+  bool allowed = true;
 
   void show(List<String> labels) => codes.add(
     BarcodeCapture(barcodes: [for (final l in labels) Barcode(rawValue: l)]),
@@ -34,6 +36,11 @@ class _Camera extends MobileScannerPlatform {
   @override
   Future<MobileScannerViewAttributes> start(StartOptions _) async {
     starts++;
+    if (!allowed) {
+      throw const MobileScannerException(
+        errorCode: MobileScannerErrorCode.permissionDenied,
+      );
+    }
     return const MobileScannerViewAttributes(
       cameraDirection: CameraFacing.back,
       currentTorchMode: TorchState.off,
@@ -69,6 +76,37 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('camera not allowed: one tap asks, then it starts', (t) async {
+    final asked = <MethodCall>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      PhoneSettings.channel,
+      (call) async {
+        asked.add(call);
+        return call.method == 'allowed' ? camera.allowed : null;
+      },
+    );
+    camera.allowed = false;
+    await open(t);
+    expect(find.textContaining('Allow the camera to scan'), findsOneWidget);
+    await t.tap(find.text('Allow the camera'));
+    await t.pumpAndSettle();
+    expect((asked.single.method, asked.single.arguments), ('turnOn', 'camera'));
+    void back() {
+      t.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+
+    back(); // still no
+    await t.pumpAndSettle();
+    expect(find.text('Allow the camera'), findsOneWidget);
+    camera.allowed = true;
+    back();
+    await t.pumpAndSettle();
+    expect(find.text('Allow the camera'), findsNothing);
+    expect(camera.starts, 2);
+  });
 
   testWidgets('the buttons zoom in and out and stop at the ends', (
     tester,
