@@ -14,6 +14,7 @@ import '../../core/state/scan_session.dart';
 import '../../core/state/send_action.dart';
 import '../../design/design.dart';
 import '../../shared/actions.dart';
+import '../../shared/widgets/pages.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import 'location_card.dart';
 import 'scan_screen.dart';
@@ -58,54 +59,59 @@ class _PickupRoundCardsState extends State<PickupRoundCards> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      for (final r in _rounds)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: AppCard(
-            onTap: () => context.push('/d/pickup?first=${r.id}'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  spacing: 12,
-                  children: [
-                    const F1Icon(F1Icons.pickup, color: F1Colors.navy),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Pickup in ${r.city}', style: F1Text.name),
-                          Text(
-                            '${shipmentsText(r.shipments)} together · '
-                            '${kg(r.weightKg)}',
-                            style: F1Text.sub,
-                          ),
-                        ],
+  Widget build(BuildContext context) => Pages(
+    items: _rounds,
+    size: kBookings,
+    padding: const EdgeInsets.only(bottom: 12),
+    builder: (rounds) => Column(
+      children: [
+        for (final r in rounds)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: AppCard(
+              onTap: () => context.push('/d/pickup?first=${r.id}'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    spacing: 12,
+                    children: [
+                      const F1Icon(F1Icons.pickup, color: F1Colors.navy),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Pickup in ${r.city}', style: F1Text.name),
+                            Text(
+                              '${shipmentsText(r.shipments)} together · '
+                              '${kg(r.weightKg)}',
+                              style: F1Text.sub,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const F1Icon(
-                      F1Icons.chevron,
-                      size: 18,
-                      color: F1Colors.ink3,
+                      const F1Icon(
+                        F1Icons.chevron,
+                        size: 18,
+                        color: F1Colors.ink3,
+                      ),
+                    ],
+                  ),
+                  if (r.scanned > 0) ...[
+                    const SizedBox(height: 12),
+                    ExcludeSemantics(child: F1Meter(r.scanned / r.packages)),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${r.scanned} of ${packagesText(r.packages)} scanned',
+                      style: F1Text.sub,
                     ),
                   ],
-                ),
-                if (r.scanned > 0) ...[
-                  const SizedBox(height: 12),
-                  ExcludeSemantics(child: F1Meter(r.scanned / r.packages)),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${r.scanned} of ${packagesText(r.packages)} scanned',
-                    style: F1Text.sub,
-                  ),
                 ],
-              ],
+              ),
             ),
           ),
-        ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -244,11 +250,21 @@ class _PickupScreenState extends State<PickupScreen> {
                 body: 'Your shipments are under Jobs.',
               )
             else
-              for (final r in rounds)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: _card(r),
+              Pages(
+                items: rounds,
+                size: kBookings,
+                padding: EdgeInsets.zero,
+                builder: (rounds) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final r in rounds)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _card(r),
+                      ),
+                  ],
                 ),
+              ),
           ],
         ),
       ),

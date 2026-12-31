@@ -7,6 +7,7 @@ import '../../core/state/paged_list.dart';
 import '../../design/design.dart';
 import 'fresh_when_seen.dart';
 import 'paged_list_view.dart';
+import 'pages.dart';
 import 'partner_widgets.dart';
 
 /// Shipments the signed-in person may see, by group, one page at a time. The
@@ -116,6 +117,7 @@ class _ShipmentListState extends State<ShipmentList>
           child: PagedListView<Shipment>(
             key: ValueKey(_group),
             list: _list,
+            size: kBookings,
             header: widget.header,
             emptyIcon: F1Icons.shipments,
             emptyTitle: _search.isEmpty
