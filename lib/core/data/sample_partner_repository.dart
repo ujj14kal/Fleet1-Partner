@@ -295,7 +295,6 @@ class SamplePartnerRepository implements PartnerRepository {
     unladenKg: t.unladenKg,
     capacityKg: t.capacityKg,
     hasGps: t.hasGps,
-    rcChecked: t.rcChecked,
     isActive: t.isActive,
     activeTrips: _trips((s) => s.truck?.id == t.id),
   );
@@ -442,12 +441,6 @@ class SamplePartnerRepository implements PartnerRepository {
       unladenKg: unladenKg,
       capacityKg: grossKg - unladenKg,
       hasGps: old?.hasGps ?? false,
-      rcChecked:
-          old != null &&
-          old.rcChecked &&
-          plain(old.number) == plain(number) &&
-          (old.type, old.axles, old.grossKg, old.unladenKg) ==
-              (type, axles, grossKg, unladenKg),
       isActive: old?.isActive ?? true,
     );
     old == null ? trucks.insert(0, truck) : trucks[index] = truck;
@@ -476,7 +469,6 @@ class SamplePartnerRepository implements PartnerRepository {
       unladenKg: t.unladenKg,
       capacityKg: t.capacityKg,
       hasGps: t.hasGps,
-      rcChecked: t.rcChecked,
       isActive: active,
       activeTrips: t.activeTrips,
     );
@@ -539,8 +531,9 @@ class SamplePartnerRepository implements PartnerRepository {
 
   /// The same refusal as the backend's `check_truck_load`.
   void _checkLoad(Truck truck, double weightKg, String what) {
-    final noRc = rcProblem(truck);
-    if (noRc != null) _fail(ErrorCode.invalidInput, noRc);
+    if (!truck.hasRcWeights) {
+      _fail(ErrorCode.invalidInput, missingRcText(truck));
+    }
     final reason = overweightReason(truck, weightKg, what: what);
     if (reason != null) _fail(ErrorCode.overWeight, reason);
   }
@@ -632,7 +625,7 @@ class SamplePartnerRepository implements PartnerRepository {
     final ahead = _ahead(truckId);
     final capacity = truck?.capacityKg;
     int? most;
-    if (capacity != null && truck!.rcChecked) {
+    if (capacity != null) {
       var sum = _weight(ahead);
       most = all
           .take(500)
@@ -647,7 +640,6 @@ class SamplePartnerRepository implements PartnerRepository {
       aheadKg: _weight(ahead),
       capacityKg: capacity,
       needsRc: truck != null && !truck.hasRcWeights,
-      rcWaiting: truck != null && truck.hasRcWeights && !truck.rcChecked,
       most: most,
     );
   }

@@ -39,9 +39,6 @@ class Truck {
   final int? capacityKg;
   final bool hasGps, isActive;
 
-  /// FLEET1 compared the figures above with the RC. Before that it takes no load.
-  final bool rcChecked;
-
   /// Unfinished shipments this truck is assigned to.
   final int activeTrips;
 
@@ -54,7 +51,6 @@ class Truck {
     this.unladenKg,
     this.capacityKg,
     this.hasGps = false,
-    this.rcChecked = true,
     this.isActive = true,
     this.activeTrips = 0,
   });
@@ -71,8 +67,6 @@ class Truck {
     unladenKg: (j['unladen_weight_kg'] as num?)?.toInt(),
     capacityKg: (j['capacity_kg'] as num?)?.toInt(),
     hasGps: j['gps_device_id'] != null,
-    // A server without the check sends nothing about it.
-    rcChecked: !j.containsKey('rc_checked_at') || j['rc_checked_at'] != null,
     isActive: j['is_active'] as bool? ?? true,
     activeTrips: (j['active_trips'] as num?)?.toInt() ?? 0,
   );

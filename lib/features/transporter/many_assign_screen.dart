@@ -322,7 +322,7 @@ class _ManyAssignScreenState extends State<ManyAssignScreen> {
     final load = _load, truck = _truck;
     final tooMany = _count > min(_most, _available);
     final heavy = load != null && load.isTooHeavy;
-    final needsRc = load != null && (load.needsRc || load.rcWaiting);
+    final needsRc = load != null && load.needsRc;
     final fits = heavy ? load.most ?? 0 : 0;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -337,10 +337,7 @@ class _ManyAssignScreenState extends State<ManyAssignScreen> {
             onAction: _ask,
           )
         else if (needsRc)
-          Notice(
-            load.needsRc ? missingRcText(truck!) : rcWaitingText(truck!),
-            kind: NoticeKind.error,
-          )
+          Notice(missingRcText(truck!), kind: NoticeKind.error)
         else if (heavy)
           Notice(
             '${overweightReason(truck!, load.weightKg + load.aheadKg, what: load.aheadCount > 0 ? 'With the shipments already waiting for it, the load is' : 'The load is')}'

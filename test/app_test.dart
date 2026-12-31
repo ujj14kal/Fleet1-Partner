@@ -213,9 +213,6 @@ void main() {
     // The message that it was saved leaves by itself.
     await t.pump(const Duration(seconds: 3));
     await t.pumpAndSettle();
-    await t.drag(find.byType(ListView), const Offset(0, -600));
-    await t.pumpAndSettle();
-    expect(find.textContaining('FLEET1 is checking the RC'), findsOneWidget);
     await tapText(t, 'Deactivate truck');
     await tapText(t, 'Deactivate');
     expect((await repo.fleet()).trucks.first.isActive, isFalse);

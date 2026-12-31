@@ -47,18 +47,6 @@ String missingRcText(Truck truck) =>
     'Add the axles, total weight and empty weight from the RC of truck '
     '${truck.number} first.';
 
-/// The same words as the backend.
-String rcWaitingText(Truck truck) =>
-    'FLEET1 has not checked the RC of truck ${truck.number} yet. It can take '
-    'loads after that. For help write to support@fleet1.in.';
-
-/// Why [truck] cannot take any load yet, or null when it can.
-String? rcProblem(Truck truck) => !truck.hasRcWeights
-    ? missingRcText(truck)
-    : truck.rcChecked
-    ? null
-    : rcWaitingText(truck);
-
 /// 18500 reads as "18,500 kg". Rounded up, so half a kilogram over still shows.
 String kg(num value) =>
     '${'${value.ceil()}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',')} kg';
