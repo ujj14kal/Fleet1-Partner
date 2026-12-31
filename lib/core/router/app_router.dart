@@ -66,6 +66,7 @@ List<GoRoute> _help(String home) => supportRoutes(home, (context) {
     newKey: newKey,
     errorText: messageOf,
     fresh: app.resumed,
+    person: app.session.account?.userId ?? '',
   );
 });
 
