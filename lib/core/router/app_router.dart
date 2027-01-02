@@ -75,6 +75,10 @@ List<GoRoute> _help(String home) => supportRoutes(home, (context) {
     errorText: messageOf,
     fresh: app.resumed,
     person: app.session.account?.userId ?? '',
+    signedInAs: [
+      ?app.session.account?.name,
+      ?app.session.account?.organisationName,
+    ].join(', '),
     email: app.session.account?.email ?? '',
     agreed: app.session.account?.terms.agreed ?? true,
   );
