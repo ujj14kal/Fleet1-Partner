@@ -461,6 +461,44 @@ void main() {
     expect(button('Out for delivery'), findsOneWidget);
   });
 
+  testWidgets('a pickup without goods is told, and stays planned', (t) async {
+    await start(t, driverEmail);
+    await tapRoute(t, 'Gurugram', 'Jaipur');
+    expect(find.text('Could not pick up'), findsNothing);
+    await tapText(t, 'I am already at the pickup');
+    await tapText(t, 'Could not pick up');
+    await tapText(t, 'The goods are not ready');
+    await tapText(t, 'Send');
+    final after = await repo.getShipment(smallPickup);
+    expect(after.status, ShipmentStatus.assigned);
+    expect(after.history.last.note, contains('not ready'));
+  });
+
+  testWidgets('a breakdown: the manager moves everything on the truck', (
+    t,
+  ) async {
+    await start(t, managerEmail);
+    final before = await repo.getShipment(arriving);
+    await tapRoute(t, 'Noida', 'Chandigarh');
+    await tapText(t, 'Breakdown? Change truck or driver');
+    await t.enterText(find.byType(TextField), '0006');
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    await tapText(t, 'XX 00 AA 0006');
+    await tapText(t, 'Sample Driver 4');
+    await tapText(t, 'Assign to this shipment');
+    expect(find.text('Change on the road?'), findsOneWidget);
+    expect(find.textContaining('e-way bill'), findsOneWidget);
+    await tapText(t, 'Yes, change');
+    final after = await repo.getShipment(arriving);
+    expect(after.truckId, isNot(before.truckId));
+    expect(
+      [after.status, after.driverName],
+      [before.status, 'Sample Driver 4'],
+    );
+    expect(after.history.last.note, contains('moved to truck'));
+  });
+
   testWidgets('a failed attempt from the delivery form', (t) async {
     await start(t, driverEmail);
     await scanAll(repo, arriving, ScanStage.delivery);

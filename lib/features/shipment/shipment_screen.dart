@@ -192,7 +192,10 @@ class _ShipmentScreenState extends State<ShipmentScreen>
   }
 
   Future<void> _reportFailed(Shipment s) async {
-    final result = await reportFailedDelivery(context, s);
+    final report = s.status == ShipmentStatus.assigned
+        ? reportFailedPickup
+        : reportFailedDelivery;
+    final result = await report(context, s);
     if (!mounted) return;
     result == null ? await _load() : _use(result);
   }
@@ -401,6 +404,8 @@ class _ShipmentScreenState extends State<ShipmentScreen>
       ),
     // The server refuses to move goods that have no truck and driver.
     if (!s.needsTruck) ..._statusButtons(s),
+    if (s.status.isOnTruck)
+      F1Link('Breakdown? Change truck or driver', onTap: () => _go('assign')),
   ];
 
   List<Widget> _driverActions(Shipment s) => switch (s.status) {
@@ -422,19 +427,24 @@ class _ShipmentScreenState extends State<ShipmentScreen>
               kind: F1ButtonKind.ghost,
               onPressed: () => navigateTo(context, s.pickup),
             ),
+      if (s.pickupStartedAt != null)
+        F1Link('Could not pick up', onTap: () => _reportFailed(s)),
     ],
-    ShipmentStatus.assigned => _scanThen(
-      s,
-      ScanStage.pickup,
-      ListenableBuilder(
-        listenable: _pickup,
-        builder: (_, _) => F1Button(
-          'Confirm pickup',
-          loading: _pickup.sending,
-          onPressed: () => _confirmPickup(s),
+    ShipmentStatus.assigned => [
+      ..._scanThen(
+        s,
+        ScanStage.pickup,
+        ListenableBuilder(
+          listenable: _pickup,
+          builder: (_, _) => F1Button(
+            'Confirm pickup',
+            loading: _pickup.sending,
+            onPressed: () => _confirmPickup(s),
+          ),
         ),
       ),
-    ),
+      F1Link('Could not pick up', onTap: () => _reportFailed(s)),
+    ],
     ShipmentStatus.pickedUp => [
       _stepButton(
         stepLabel(ShipmentStatus.toReceiver),

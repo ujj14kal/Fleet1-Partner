@@ -189,6 +189,23 @@ abstract interface class PartnerRepository {
     required String key,
   });
 
+  /// On the road: everything on the truck of this shipment goes on with
+  /// another truck, another driver, or both.
+  Future<Shipment> changeLoad({
+    required String shipmentId,
+    required String truckId,
+    required String driverId,
+    required String key,
+  });
+
+  /// The driver came and got no goods. The pickup stays planned.
+  Future<Shipment> reportFailedPickup({
+    required String shipmentId,
+    required FailedPickup reason,
+    required String note,
+    required String key,
+  });
+
   /// Nobody took the goods. They stay with the driver, who can try again.
   Future<Shipment> reportFailedDelivery({
     required String shipmentId,

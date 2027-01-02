@@ -128,6 +128,9 @@ class PickupRound {
   /// Packages of the waiting ones.
   final int packages, scanned;
   final bool started, reached;
+
+  /// The first day of the waiting ones. Null when the customer chose none.
+  final DateTime? pickupDate;
   const PickupRound({
     required this.id,
     this.truckNumber = '',
@@ -144,6 +147,7 @@ class PickupRound {
     this.scanned = 0,
     this.started = false,
     this.reached = false,
+    this.pickupDate,
   });
 
   int get shipments => waiting + loaded;
@@ -170,6 +174,7 @@ class PickupRound {
     scanned: _int(j['scanned']),
     started: j['started'] as bool? ?? false,
     reached: j['reached'] as bool? ?? false,
+    pickupDate: DateTime.tryParse(j['pickup_date'] as String? ?? ''),
   );
 }
 

@@ -750,6 +750,11 @@ class SamplePartnerRepository implements PartnerRepository {
           scanned: waiting.fold(0, (sum, s) => sum + s.pickedUp.length),
           started: waiting.every((s) => s.pickupStartedAt != null),
           reached: waiting.every((s) => s.reachedPickupAt != null),
+          pickupDate: waiting.isEmpty
+              ? null
+              : waiting
+                    .map((s) => s.pickupDate)
+                    .reduce((a, b) => a.isBefore(b) ? a : b),
         ),
       );
     }
@@ -880,6 +885,75 @@ class SamplePartnerRepository implements PartnerRepository {
         ..outForDeliveryAt = _now()
         ..log(s.status, '', 'Out for delivery', _now());
     }
+    return s.toShipment(full: true);
+  });
+
+  @override
+  Future<Shipment> changeLoad({
+    required String shipmentId,
+    required String truckId,
+    required String driverId,
+    required String key,
+  }) => _write(key, 'load|$shipmentId|$truckId|$driverId', () {
+    if (_me.role != PartnerRole.manager) _fail(ErrorCode.notAllowed);
+    final s = _find(shipmentId);
+    if (!s.status.isOnTruck) _fail(ErrorCode.invalidStatus);
+    final truck = _data.trucks
+        .where((t) => t.id == truckId && t.isActive)
+        .firstOrNull;
+    final driver = _data.drivers.where((d) => d.id == driverId).firstOrNull;
+    if (truck == null || driver == null) _fail(ErrorCode.notFound);
+    if (s.truck?.id == truckId && s.driver?.id == driverId) {
+      _fail(ErrorCode.invalidInput, 'Choose another truck or another driver.');
+    }
+    Iterable<_SampleShipment> on(String? id) =>
+        _data.shipments.where((x) => x.status.isOnTruck && x.truck?.id == id);
+    final load = on(s.truck?.id).toList();
+    final moved = s.truck?.id != truckId;
+    if (moved) {
+      _checkLoad(
+        truck,
+        _weight(load) + _weight([...on(truckId)]),
+        'With these goods the load is',
+      );
+    }
+    for (final x in load) {
+      x
+        ..truck = truck
+        ..driver = driver
+        ..log(
+          x.status,
+          '',
+          moved
+              ? 'Goods moved to truck ${truck.number}'
+              : 'Another driver took over truck ${truck.number}',
+          _now(),
+        );
+    }
+    return s.toShipment(full: true);
+  });
+
+  @override
+  Future<Shipment> reportFailedPickup({
+    required String shipmentId,
+    required FailedPickup reason,
+    required String note,
+    required String key,
+  }) => _write(key, 'failed pickup|$shipmentId|${reason.id}|$note', () {
+    final s = _findMine(shipmentId);
+    if (s.status != ShipmentStatus.assigned) _fail(ErrorCode.invalidStatus);
+    if (reason == FailedPickup.other && note.trim().isEmpty) {
+      _fail(ErrorCode.invalidInput, 'Write what happened.');
+    }
+    s.log(
+      s.status,
+      s.pickup.city,
+      [
+        'Could not pick up: ${reason.label}',
+        if (note.isNotEmpty) note,
+      ].join('. '),
+      _now(),
+    );
     return s.toShipment(full: true);
   });
 
