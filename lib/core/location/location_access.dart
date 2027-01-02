@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -40,7 +39,8 @@ abstract interface class LocationAccess {
   /// Whether the phone's battery saving may stop the sharing.
   Future<bool> batterySaves();
 
-  /// The phone asks whether the app may go on in the background.
+  /// Opens the app's page in the phone's settings, where the driver can let it
+  /// go on in the background. On the way back [batterySaves] is asked again.
   Future<void> allowBattery();
 }
 
@@ -131,11 +131,6 @@ class PhoneLocationAccess implements LocationAccess {
 
   @override
   Future<void> allowBattery() async {
-    try {
-      await FlutterForegroundTask.requestIgnoreBatteryOptimization();
-    } on PlatformException {
-      // A phone without that question.
-      await Geolocator.openAppSettings();
-    }
+    await Geolocator.openAppSettings();
   }
 }

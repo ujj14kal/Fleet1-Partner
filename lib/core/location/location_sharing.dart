@@ -109,7 +109,7 @@ class LocationSharing extends ChangeNotifier {
     return true;
   }
 
-  /// Shows the phone's question about battery saving.
+  /// Opens the place where battery saving can be switched off for this app.
   Future<void> allowBattery() async {
     await access.allowBattery();
     _batterySaves = await access.batterySaves();
