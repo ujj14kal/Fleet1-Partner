@@ -201,10 +201,14 @@ class _PickupScreenState extends State<PickupScreen> {
         title: step == RoundStep.pickedUp
             ? 'Picked up ${shipmentsText(n)}?'
             : '${shipmentsText(n)} on the way?',
-        text: step == RoundStep.pickedUp && n < r.waiting
-            ? '${shipmentsText(r.waiting - n)} are not fully scanned and stay '
-                  'here.'
-            : 'The customer sees it at once.',
+        text: [
+          if (step == RoundStep.pickedUp) loadingRisk,
+          if (step == RoundStep.pickedUp && n < r.waiting)
+            '${shipmentsText(r.waiting - n)} are not fully scanned and stay '
+                'here.'
+          else
+            'The customer sees it at once.',
+        ].join('\n\n'),
         action: 'Yes',
       );
       if (!ok || !mounted) return;

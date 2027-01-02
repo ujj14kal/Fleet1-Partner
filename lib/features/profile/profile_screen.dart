@@ -133,6 +133,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                       ),
                     ),
                     F1Row(
+                      title: 'Terms of service',
+                      sub: 'Who is responsible for what',
+                      onTap: () => openTerms(context),
+                    ),
+                    F1Row(
                       title: 'Privacy policy',
                       sub: 'What is stored, and why',
                       onTap: () => openPrivacyPolicy(context),

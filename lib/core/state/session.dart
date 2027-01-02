@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../data/partner_exception.dart';
 import '../data/partner_repository.dart';
 import '../location/location_sharing.dart';
+import '../../features/terms/terms_page.dart' show Terms;
 import '../models/account.dart';
 import 'scan_queue.dart';
 import 'shipment_cache.dart';
@@ -29,6 +30,9 @@ class Session extends ChangeNotifier {
   static Future<void> _nothing() async {}
 
   SessionStatus status = SessionStatus.starting;
+
+  /// Signed in and agreed to the terms: now the app may ask for things.
+  bool get ready => status == SessionStatus.signedIn && account!.terms.agreed;
   Account? account;
 
   /// Picks up an earlier sign-in, if there is one.
@@ -65,6 +69,7 @@ class Session extends ChangeNotifier {
     if (now.role != before.role) return _use(now);
     if (now.name == before.name &&
         now.phone == before.phone &&
+        now.terms.agreed == before.terms.agreed &&
         now.organisationName == before.organisationName) {
       return;
     }
@@ -86,6 +91,14 @@ class Session extends ChangeNotifier {
 
   Future<void> setPassword(String email, String code, String password) async =>
       _use(await _repository.setPassword(email, code, password));
+
+  /// Agrees to the terms that were on the screen.
+  Future<void> agreeToTerms() async {
+    final version = account!.terms.version;
+    await _repository.agreeToTerms(version);
+    account = account?.withTerms(Terms(version: version));
+    notifyListeners();
+  }
 
   /// Scans still waiting stay on the phone for this person's next sign-in.
   Future<void> signOut() async {

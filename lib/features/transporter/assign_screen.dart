@@ -147,7 +147,9 @@ class _AssignScreenState extends State<AssignScreen> {
                 onAction: tooHeavy == null
                     ? null
                     : () => openWeightRule(context),
-              ),
+              )
+            else if (truck != null && _driver != null)
+              const Notice(carrierRisk, kind: NoticeKind.warning),
             ListenableBuilder(
               listenable: _assign,
               builder: (_, _) => F1Button(

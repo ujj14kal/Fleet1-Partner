@@ -212,6 +212,14 @@ enum NoticeKind {
 }
 
 /// One or two sentences and at most one action, in the look of [F1Notice].
+/// Before a truck is assigned, and before goods are loaded.
+const carrierRisk =
+    'From loading until delivery, your company is responsible for any loss or '
+    'damage of these goods, not FLEET1. Make sure they are insured.';
+const loadingRisk =
+    'First count the packages and look for damage. From now until delivery, '
+    'your transport company is responsible for these goods.';
+
 class Notice extends StatelessWidget {
   final String text;
   final NoticeKind kind;

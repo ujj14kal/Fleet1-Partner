@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../features/support/support.dart';
 import '../config/app_config.dart';
+import '../../features/terms/terms_page.dart' show Terms;
 import '../models/account.dart';
 import '../models/fleet.dart';
 import '../models/many.dart';
@@ -130,6 +131,10 @@ class SamplePartnerRepository implements PartnerRepository {
   // ── Account ─────────────────────────────────────────────
 
   @override
+  Future<void> agreeToTerms(String version) async =>
+      _account = _account?.withTerms(Terms(version: version));
+
+  @override
   Future<Account?> currentAccount() async => _account;
 
   @override
@@ -170,6 +175,7 @@ class SamplePartnerRepository implements PartnerRepository {
           phone: me.phone,
           organisationName: name.trim(),
           role: me.role,
+          terms: me.terms,
         );
         return true;
       });

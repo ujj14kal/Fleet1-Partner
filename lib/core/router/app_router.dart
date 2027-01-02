@@ -17,6 +17,7 @@ import '../../features/transporter/assignments_screen.dart';
 import '../../features/transporter/fleet_screen.dart';
 import '../../features/transporter/home_screen.dart';
 import '../../features/transporter/many_assign_screen.dart';
+import '../../features/terms/partner_terms.dart';
 import '../data/partner_exception.dart';
 import '../models/account.dart';
 import '../models/shipment.dart';
@@ -32,6 +33,7 @@ String? redirectFor(
   PartnerRole? role,
   String path, {
   bool coldStart = true,
+  bool agreed = true,
 }) {
   switch (status) {
     case SessionStatus.starting || SessionStatus.startFailed:
@@ -40,6 +42,8 @@ String? redirectFor(
       if (coldStart && path == '/') return '/intro';
       if (coldStart && path == '/intro') return null;
       return path.startsWith('/login') ? null : '/login';
+    case SessionStatus.signedIn when !agreed:
+      return path == '/terms' ? null : '/terms';
     case SessionStatus.signedIn:
       final (prefix, home) = role == PartnerRole.driver
           ? ('/d/', '/d/jobs')
@@ -86,6 +90,7 @@ GoRouterRedirect _redirect(Session session) {
       session.account?.role,
       path,
       coldStart: coldStart,
+      agreed: session.account?.terms.agreed ?? true,
     );
   };
 }
@@ -109,6 +114,7 @@ GoRouter buildRouter(Session session) => GoRouter(
       path: '/intro',
       pageBuilder: (_, _) => const OpeningPage(StartScreen(welcome: true)),
     ),
+    GoRoute(path: '/terms', builder: (_, _) => const PartnerTerms()),
     GoRoute(
       path: '/login',
       pageBuilder: (_, _) =>

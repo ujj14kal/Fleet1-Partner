@@ -82,6 +82,8 @@ class _StatusSheetState extends State<_StatusSheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 16,
     children: [
+      if (widget.to == ShipmentStatus.pickedUp)
+        const Notice(loadingRisk, kind: NoticeKind.warning),
       F1Field(
         label: 'City now',
         controller: _city,

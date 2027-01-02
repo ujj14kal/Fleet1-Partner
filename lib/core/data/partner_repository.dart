@@ -29,6 +29,9 @@ abstract interface class PartnerRepository {
   Future<Account> signIn(String email, String password);
   Future<void> signOut();
 
+  /// [version] is the one the person read.
+  Future<void> agreeToTerms(String version);
+
   /// Sends this person's notifications to the phone with [token], or stops.
   Future<void> savePushPhone(String token);
   Future<void> forgetPushPhone(String token);

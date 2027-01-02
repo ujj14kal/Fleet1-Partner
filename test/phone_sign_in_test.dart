@@ -69,6 +69,7 @@ void main() {
           },
         },
       ],
+      '/rest/v1/rpc/my_terms' => {'version': '2027-01-02', 'agreed': true},
       '/rest/v1/profiles' => {'full_name': 'Ravi Das', 'phone': '9876543210'},
       _ => <Object>[],
     };
