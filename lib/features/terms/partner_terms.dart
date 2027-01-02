@@ -8,8 +8,14 @@ import 'terms_page.dart';
 const _manager = [
   (
     'You are responsible for the goods you carry',
-    'From loading until delivery, your company answers for all loss, theft, '
-        'damage or shortage, also when your driver causes it.',
+    'From loading until delivery, your company answers for all loss, theft or '
+        'shortage, and for goods **damaged during the trip**, also when your '
+        'driver causes it.',
+  ),
+  (
+    'Goods already damaged when loaded are not your loss',
+    'The business that sends them bears that loss. Make sure your driver '
+        'reports it with photos before leaving.',
   ),
   (
     'FLEET1 is not responsible for any loss',
@@ -31,13 +37,14 @@ const _manager = [
 const _driver = [
   (
     'Your transport company is responsible for the goods',
-    'From loading until delivery, it answers for all loss, theft, damage or '
-        'shortage. FLEET1 is not responsible for any loss.',
+    'From loading until delivery, it answers for all loss, theft or shortage, '
+        'and for goods **damaged during the trip**. FLEET1 is not responsible for any loss.',
   ),
   (
     'Check before you load',
-    'Count the packages. Tell the sender and your company about any damage '
-        'before you leave.',
+    'Count the packages. If goods are already damaged, take photos and tell '
+        'the sender and your company before you leave. The business that sends '
+        'them bears that loss.',
   ),
   (
     'Ask for the delivery code only at the destination',
