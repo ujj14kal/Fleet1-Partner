@@ -121,6 +121,18 @@ class _ShipmentScreenState extends State<ShipmentScreen>
 
   /// Tells everyone that the truck sets off, then opens the road to the pickup.
   Future<void> _goToPickup(Shipment s) async {
+    // A tap by mistake tells the customer of a later trip that the truck comes.
+    if (!s.isDueBy(DateTime.now())) {
+      final ok = await confirm(
+        context,
+        title: 'Start before the pickup date?',
+        text:
+            'This pickup is planned for ${formatDate(s.pickupDate!)}. If you '
+            'start now, the customer is told that the truck is coming.',
+        action: 'Start now',
+      );
+      if (!ok || !mounted) return;
+    }
     final result = await _pickupTrip(s, reached: false);
     if (result == null || !mounted) return;
     if (!await shareLocation(context, result) || !mounted) return;

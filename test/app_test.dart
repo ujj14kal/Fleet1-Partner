@@ -403,6 +403,24 @@ void main() {
     expect(find.text('Open the map to the destination'), findsOneWidget);
   });
 
+  testWidgets('a trip of a later day starts only after a question', (t) async {
+    await start(t, driverEmail);
+    final later = (await repo.listShipments(
+      group: ShipmentGroup.active,
+    )).firstWhere((s) => !s.isDueBy(DateTime.now()));
+    await t.enterText(find.byType(TextField), later.code);
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    await tapOn(t, find.textContaining('${later.code} ·'));
+    await tapText(t, 'Go to pickup');
+    expect(find.text('Start before the pickup date?'), findsOneWidget);
+    await tapOn(t, button('Go back'));
+    expect(find.text('Going to pickup'), findsNothing);
+    await tapText(t, 'Go to pickup');
+    await tapOn(t, button('Start now'));
+    expect(find.text('Going to pickup'), findsWidgets);
+  });
+
   testWidgets('offline scans are shown as waiting and block pickup', (t) async {
     await start(t, driverEmail);
     await tapRoute(t, 'Gurugram', 'Jaipur');
