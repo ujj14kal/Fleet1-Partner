@@ -96,6 +96,9 @@ abstract interface class PartnerRepository {
     required String? id,
     required String number,
     required String type,
+
+    /// The typed name when [type] is "Other".
+    String? typeOther,
     required int axles,
     required int grossKg,
     required int unladenKg,

@@ -433,6 +433,24 @@ void main() {
       'p_key': 'k',
     });
     requests.clear();
+    answer = (_) =>
+        json({'id': 't1', 'truck_type': 'other', 'type_other': 'Milk van'});
+    final other = await build().saveTruck(
+      id: 't1',
+      number: 'XX 1',
+      type: 'other',
+      typeOther: 'Milk van',
+      axles: 2,
+      grossKg: 18500,
+      unladenKg: 6500,
+      key: 'k',
+    );
+    expect(other.typeLabel, 'Milk van');
+    expect(
+      (jsonDecode(requests.single.body) as Map)['p_truck'],
+      containsPair('type_other', 'Milk van'),
+    );
+    requests.clear();
     await build().setTruckActive(truckId: 't1', active: false, key: 'k');
     expectRpc('set_truck_active', {
       'p_id': 't1',

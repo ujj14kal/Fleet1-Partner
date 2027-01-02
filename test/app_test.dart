@@ -8,6 +8,7 @@ import 'package:fleet1_driver/core/router/app_router.dart';
 import 'package:fleet1_driver/core/state/app_scope.dart';
 import 'package:fleet1_driver/core/state/session.dart';
 import 'package:fleet1_driver/design/design.dart';
+import 'package:fleet1_driver/features/transporter/truck_type_screen.dart';
 import 'package:fleet1_driver/features/driver/scan_screen.dart';
 import 'package:fleet1_driver/main.dart';
 import 'package:fleet1_driver/shared/widgets/partner_widgets.dart';
@@ -179,6 +180,82 @@ void main() {
     expect(find.byType(F1ActionBar), findsNothing);
   });
 
+  testWidgets('a truck type is found by its wheels, or typed as Other', (
+    t,
+  ) async {
+    await start(t, managerEmail);
+    await tapText(t, 'Fleet');
+    await tapText(t, 'Add truck');
+    await t.enterText(field('Truck number'), 'xx 00 zz 0010');
+    await tapOn(t, field('Truck type'));
+    expect(find.text('Goods up to 600 kg'), findsOneWidget);
+    // Only what is on the screen is built.
+    expect(find.byType(TruckTypeCard).evaluate().length, lessThan(14));
+    final search = find.byType(TextField).last;
+    await t.enterText(search, '12 wheeler');
+    await t.pumpAndSettle();
+    expect(find.text('Total up to 35,000 kg'), findsWidgets);
+    await tapText(t, 'Open truck, 12 wheeler');
+    // Its axles are known, so they are filled in.
+    expect(find.text('4 axles'), findsOneWidget);
+
+    // The list again: a filter, then a name that is not in it.
+    await tapText(t, 'Open truck, 12 wheeler');
+    expect(find.text('Chosen now'), findsOneWidget);
+    await tapText(t, 'Tipper');
+    expect(find.text('Tipper, 6 wheeler'), findsOneWidget);
+    expect(find.text('Tata Ace'), findsNothing);
+    await t.enterText(search, 'milk van x');
+    await t.pumpAndSettle();
+    expect(find.text('No such truck in the list'), findsOneWidget);
+    await tapText(t, 'Other');
+    expect(find.text('milk van x'), findsWidgets);
+    final name = field('What kind of truck is it?');
+    await t.enterText(name, '12');
+    await tapText(t, 'Use this type');
+    expect(find.textContaining('Write the kind of truck, '), findsOneWidget);
+    await t.enterText(name, ' Milk   van ');
+    await tapText(t, 'Use this type');
+    expect(find.text('Milk van'), findsOneWidget);
+    expect(find.text('Weight from your RC'), findsOneWidget);
+
+    await t.enterText(field('Total weight on the RC (kg)'), '30000');
+    await t.enterText(field('Empty weight on the RC (kg)'), '9000');
+    await t.drag(find.byType(ListView), const Offset(0, -600));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(F1Button));
+    await t.pumpAndSettle();
+    final saved = (await repo.fleet()).trucks.firstWhere(
+      (x) => x.number == 'XX 00 ZZ 0010',
+    );
+    expect(
+      (saved.type, saved.typeOther, saved.axles),
+      ('other', 'Milk van', 4),
+    );
+    expect(find.text('Milk van'), findsOneWidget);
+
+    // Editing opens with the typed name, and another type takes it away.
+    await tapText(t, 'XX 00 ZZ 0010');
+    await tapText(t, 'Milk van');
+    await t.enterText(search, 'chhota hathi');
+    await t.pumpAndSettle();
+    await tapText(t, 'Tata Ace');
+    await t.pump(const Duration(seconds: 3));
+    await tapOn(t, field('Number of axles'));
+    await t.tap(find.textContaining('2 axles').last);
+    await t.pumpAndSettle();
+    await t.enterText(field('Total weight on the RC (kg)'), '1550');
+    await t.enterText(field('Empty weight on the RC (kg)'), '950');
+    await t.drag(find.byType(ListView), const Offset(0, -600));
+    await t.pumpAndSettle();
+    await tapText(t, 'Save changes');
+    final now = (await repo.fleet()).trucks.firstWhere((x) => x.id == saved.id);
+    expect(
+      (now.type, now.typeOther, now.capacityKg),
+      ('tata_ace_7ft', null, 600),
+    );
+  });
+
   testWidgets('manager adds, edits and stops a truck, invites a driver', (
     t,
   ) async {
@@ -187,7 +264,7 @@ void main() {
     await tapText(t, 'Add truck');
     await t.enterText(field('Truck number'), 'xx 00 zz 0009');
     await tapOn(t, field('Truck type'));
-    await t.tap(find.text('Bolero 8ft').last);
+    await t.tap(find.text('Bolero'));
     await t.pumpAndSettle();
     await tapOn(t, field('Number of axles'));
     await t.tap(find.textContaining('2 axles').last);
@@ -212,6 +289,8 @@ void main() {
     await tapText(t, 'XX 00 ZZ 0009');
     // The message that it was saved leaves by itself.
     await t.pump(const Duration(seconds: 3));
+    await t.pumpAndSettle();
+    await t.drag(find.byType(ListView), const Offset(0, -600));
     await t.pumpAndSettle();
     await tapText(t, 'Deactivate truck');
     await tapText(t, 'Deactivate');

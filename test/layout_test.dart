@@ -6,6 +6,9 @@ import 'package:fleet1_driver/core/models/shipment.dart';
 import 'package:fleet1_driver/core/state/app_scope.dart';
 import 'package:fleet1_driver/features/driver/scan_screen.dart';
 import 'package:fleet1_driver/main.dart';
+import 'package:fleet1_driver/core/theme/app_theme.dart';
+import 'package:fleet1_driver/features/transporter/truck_screen.dart';
+import 'package:fleet1_driver/features/transporter/truck_type_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -175,6 +178,60 @@ void main() {
         }
         FlutterError.onError = old;
         expect(problems, isEmpty, reason: problems.join('\n'));
+      });
+    }
+
+    for (final (name, screen) in <(String, Widget)>[
+      (
+        'the truck types',
+        const TruckTypeScreen(now: (type: 'other_trailer', other: longName)),
+      ),
+      (
+        'a truck',
+        const TruckScreen(
+          truck: Truck(
+            id: 'x',
+            number: 'XX 00 AA 0001',
+            type: 'container_trailer_40ft',
+            axles: 6,
+            grossKg: 55000,
+            unladenKg: 15000,
+          ),
+        ),
+      ),
+    ]) {
+      testWidgets('$name fit ${width.round()} wide, letters x$letters', (
+        tester,
+      ) async {
+        tester.view.physicalSize = Size(width, height);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await tester.pumpWidget(
+          AppScope(
+            services: AppServices(LongNames()),
+            child: MaterialApp(theme: AppTheme.lightTheme, home: screen),
+          ),
+        );
+        await tester.pumpAndSettle();
+        // To the end of the list, past every row.
+        for (var i = 0; i < 90 && find.text('Other').evaluate().isEmpty; i++) {
+          if (screen is TruckScreen && i == 8) break;
+          await tester.drag(
+            find.byType(ListView),
+            Offset(0, -height * .5),
+            warnIfMissed: false,
+          );
+          await tester.pumpAndSettle();
+        }
+        if (screen is TruckTypeScreen) {
+          await tester.ensureVisible(find.text('Other'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Other'));
+          await tester.pumpAndSettle();
+          expect(find.text('Use this type'), findsOneWidget);
+        }
       });
     }
   }

@@ -398,6 +398,7 @@ class SupabasePartnerRepository implements PartnerRepository {
     required String? id,
     required String number,
     required String type,
+    String? typeOther,
     required int axles,
     required int grossKg,
     required int unladenKg,
@@ -409,6 +410,7 @@ class SupabasePartnerRepository implements PartnerRepository {
         'p_truck': {
           'truck_number': number,
           'truck_type': type,
+          'type_other': ?typeOther,
           'axle_count': axles,
           'gross_weight_kg': grossKg,
           'unladen_weight_kg': unladenKg,

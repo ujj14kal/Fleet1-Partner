@@ -163,7 +163,7 @@ class TruckList extends StatelessWidget {
     row: (t) => _FleetRow(
       picture: TruckPicture(t.type),
       plate: t.number,
-      title: truckTypeLabel(t.type),
+      title: t.typeLabel,
       text: [
         t.hasRcWeights ? 'carries ${kg(t.capacityKg!)}' : 'RC weights missing',
         t.hasGps ? 'GPS fitted' : 'No GPS device',

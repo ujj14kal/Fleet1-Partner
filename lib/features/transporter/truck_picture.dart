@@ -1,29 +1,25 @@
 import 'package:flutter/material.dart';
 
-/// The side view of a truck of this type, as in the Fleet1 Logistics app.
+import '../../core/models/truck_types.dart';
+
+/// The side view of a truck of this type, the same as on FLEET1's quotations.
+/// A type without a picture of its own shows the covered truck.
 class TruckPicture extends StatelessWidget {
   final String type;
   final double width;
   const TruckPicture(this.type, {super.key, this.width = 88});
 
-  static String _file(String type) => switch (type) {
-    'tata_ace_7ft' => 'tata_ace',
-    'bolero_8ft' => 'bolero',
-    'open_10ft' => 'open_small',
-    'open_14ft' => 'open_medium',
-    'container_10ft' => 'container_small',
-    _ when type.startsWith('half_daala') => 'daala',
-    _ when type.startsWith('container') => 'container_large',
-    _ when type.startsWith('trailer') => 'trailer',
-    _ => 'open_large',
-  };
-
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'assets/images/${_file(type)}.webp',
+  Widget build(BuildContext context) => SizedBox(
     width: width,
-    // Kept in memory at the size it is shown, not at the size of the file.
-    cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).round(),
-    excludeFromSemantics: true,
+    height: width * .6,
+    child: Image.asset(
+      'assets/trucks/${truckTypeOf(type)?.id ?? otherTruck}.webp',
+      // All trucks stand on the same line, also the long flat ones.
+      alignment: Alignment.bottomCenter,
+      // Kept in memory at the size it is shown, not at the size of the file.
+      cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).round(),
+      excludeFromSemantics: true,
+    ),
   );
 }
