@@ -1,4 +1,5 @@
 import 'fleet.dart';
+import 'truck_types.dart';
 
 /// Road ministry advisory RT11028/11/2017-MVL of 7 August 2018 (Annexure B),
 /// on a government website. The backend keeps the same table and has the last
@@ -11,18 +12,16 @@ final weightRuleSource = Uri.parse(
 const _truckLimitKg = {2: 18500, 3: 28000, 4: 35000, 5: 46500, 6: 49000};
 const _trailerLimitKg = {3: 30000, 4: 39500, 5: 49000, 6: 55000};
 
-bool _isTrailer(String type) => type.startsWith('trailer');
-
 /// Axles to choose from for this type, with the total weight each allows.
 Map<int, int> axleLimits(String type) =>
-    _isTrailer(type) ? _trailerLimitKg : _truckLimitKg;
+    isTrailerType(type) ? _trailerLimitKg : _truckLimitKg;
 
 /// Why the RC total is not possible for these axles, or null when it is.
 String? grossWeightProblem(String type, int axles, int grossKg) {
   final limit = axleLimits(type)[axles];
   if (limit == null || grossKg <= limit) return null;
   return 'By government rule a $axles-axle '
-      '${_isTrailer(type) ? 'trailer' : 'truck'} may weigh at most '
+      '${isTrailerType(type) ? 'trailer' : 'truck'} may weigh at most '
       '${kg(limit)} in total, with its goods. You entered ${kg(grossKg)}. '
       'Check the RC, or contact FLEET1 if the RC really says this.';
 }

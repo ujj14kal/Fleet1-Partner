@@ -7,6 +7,7 @@ import '../config/app_config.dart';
 import '../models/account.dart';
 import '../models/fleet.dart';
 import '../models/many.dart';
+import '../models/truck_types.dart';
 import '../models/weight_limits.dart';
 import '../models/package.dart';
 import '../models/shipment.dart';
@@ -290,6 +291,7 @@ class SamplePartnerRepository implements PartnerRepository {
     id: t.id,
     number: t.number,
     type: t.type,
+    typeOther: t.typeOther,
     axles: t.axles,
     grossKg: t.grossKg,
     unladenKg: t.unladenKg,
@@ -409,43 +411,57 @@ class SamplePartnerRepository implements PartnerRepository {
     required String? id,
     required String number,
     required String type,
+    String? typeOther,
     required int axles,
     required int grossKg,
     required int unladenKg,
     required String key,
-  }) => _write(key, 'truck|$id|$number|$type|$axles|$grossKg|$unladenKg', () {
-    _managerOnly();
-    if (number.trim().isEmpty || type.isEmpty || unladenKg <= 0) {
-      _fail(ErrorCode.invalidInput);
-    }
-    if (!axleLimits(type).containsKey(axles) || grossKg <= unladenKg) {
-      _fail(ErrorCode.invalidInput);
-    }
-    final tooMuch = grossWeightProblem(type, axles, grossKg);
-    if (tooMuch != null) _fail(ErrorCode.overWeight, tooMuch);
-    String plain(String n) =>
-        n.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
-    final trucks = _data.trucks;
-    if (trucks.any((t) => t.id != id && plain(t.number) == plain(number))) {
-      _fail(ErrorCode.invalidInput, 'This truck number is already registered.');
-    }
-    final index = trucks.indexWhere((t) => t.id == id);
-    if (id != null && index < 0) _fail(ErrorCode.notFound);
-    final old = index < 0 ? null : trucks[index];
-    final truck = Truck(
-      id: id ?? 'sample-truck-${_SampleData._three(trucks.length + 1)}',
-      number: number.trim(),
-      type: type,
-      axles: axles,
-      grossKg: grossKg,
-      unladenKg: unladenKg,
-      capacityKg: grossKg - unladenKg,
-      hasGps: old?.hasGps ?? false,
-      isActive: old?.isActive ?? true,
-    );
-    old == null ? trucks.insert(0, truck) : trucks[index] = truck;
-    return _withTrips(truck);
-  });
+  }) => _write(
+    key,
+    'truck|$id|$number|$type|$typeOther|$axles|$grossKg|$unladenKg',
+    () {
+      _managerOnly();
+      if (number.trim().isEmpty || type.isEmpty || unladenKg <= 0) {
+        _fail(ErrorCode.invalidInput);
+      }
+      if (isOtherType(type)
+          ? otherTypeProblem(typeOther ?? '') != null
+          : truckTypeOf(type) == null || typeOther != null) {
+        _fail(ErrorCode.invalidInput);
+      }
+      if (!axleLimits(type).containsKey(axles) || grossKg <= unladenKg) {
+        _fail(ErrorCode.invalidInput);
+      }
+      final tooMuch = grossWeightProblem(type, axles, grossKg);
+      if (tooMuch != null) _fail(ErrorCode.overWeight, tooMuch);
+      String plain(String n) =>
+          n.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+      final trucks = _data.trucks;
+      if (trucks.any((t) => t.id != id && plain(t.number) == plain(number))) {
+        _fail(
+          ErrorCode.invalidInput,
+          'This truck number is already registered.',
+        );
+      }
+      final index = trucks.indexWhere((t) => t.id == id);
+      if (id != null && index < 0) _fail(ErrorCode.notFound);
+      final old = index < 0 ? null : trucks[index];
+      final truck = Truck(
+        id: id ?? 'sample-truck-${_SampleData._three(trucks.length + 1)}',
+        number: number.trim(),
+        type: type,
+        typeOther: typeOther,
+        axles: axles,
+        grossKg: grossKg,
+        unladenKg: unladenKg,
+        capacityKg: grossKg - unladenKg,
+        hasGps: old?.hasGps ?? false,
+        isActive: old?.isActive ?? true,
+      );
+      old == null ? trucks.insert(0, truck) : trucks[index] = truck;
+      return _withTrips(truck);
+    },
+  );
 
   @override
   Future<Truck> setTruckActive({
@@ -464,6 +480,7 @@ class SamplePartnerRepository implements PartnerRepository {
       id: t.id,
       number: t.number,
       type: t.type,
+      typeOther: t.typeOther,
       axles: t.axles,
       grossKg: t.grossKg,
       unladenKg: t.unladenKg,

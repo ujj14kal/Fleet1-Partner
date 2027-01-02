@@ -80,6 +80,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/trucks/
     - path: assets/opening/
       transformers:
         - package: vector_graphics_compiler

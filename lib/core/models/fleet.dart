@@ -1,36 +1,10 @@
-/// Truck types FLEET1 knows. The same codes as the backend.
-const truckTypes = [
-  'tata_ace_7ft',
-  'bolero_8ft',
-  'open_10ft',
-  'open_14ft',
-  'open_17ft',
-  'open_19ft',
-  'open_20ft',
-  'open_22ft',
-  'half_daala_32ft',
-  'container_10ft',
-  'container_14ft',
-  'container_17ft',
-  'container_19ft',
-  'container_20ft',
-  'container_22ft',
-  'container_32ft',
-  'trailer_20ft',
-  'trailer_22ft',
-  'trailer_24ft',
-  'trailer_28ft',
-  'trailer_32ft',
-];
-
-/// `open_22ft` reads as "Open 22ft".
-String truckTypeLabel(String type) {
-  final text = (type.isEmpty ? 'truck' : type).replaceAll('_', ' ');
-  return text[0].toUpperCase() + text.substring(1);
-}
+import 'truck_types.dart';
 
 class Truck {
   final String id, number, type;
+
+  /// What the transporter typed for a type that is not in the list.
+  final String? typeOther;
 
   /// From the RC. Null for a truck saved before these were asked for.
   final int? axles, grossKg, unladenKg;
@@ -46,6 +20,7 @@ class Truck {
     required this.id,
     required this.number,
     this.type = '',
+    this.typeOther,
     this.axles,
     this.grossKg,
     this.unladenKg,
@@ -55,6 +30,8 @@ class Truck {
     this.activeTrips = 0,
   });
 
+  String get typeLabel => truckTypeLabel(type, typeOther);
+
   bool get hasRcWeights =>
       axles != null && grossKg != null && unladenKg != null;
 
@@ -62,6 +39,7 @@ class Truck {
     id: j['id'] as String,
     number: j['truck_number'] as String? ?? 'No number',
     type: j['truck_type'] as String? ?? '',
+    typeOther: j['type_other'] as String?,
     axles: (j['axle_count'] as num?)?.toInt(),
     grossKg: (j['gross_weight_kg'] as num?)?.toInt(),
     unladenKg: (j['unladen_weight_kg'] as num?)?.toInt(),

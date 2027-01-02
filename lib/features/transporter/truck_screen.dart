@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/data/partner_exception.dart';
 import '../../core/models/fleet.dart';
+import '../../core/models/truck_types.dart';
 import '../../core/models/weight_limits.dart';
 import '../../core/state/app_scope.dart';
 import '../../core/state/send_action.dart';
@@ -10,6 +11,7 @@ import '../../design/design.dart';
 import '../../shared/actions.dart';
 import '../../shared/widgets/partner_widgets.dart';
 import '../../shared/widgets/pick_one.dart';
+import 'truck_type_screen.dart';
 
 /// Adds a truck, or changes and deactivates [truck].
 class TruckScreen extends StatefulWidget {
@@ -32,8 +34,14 @@ class _TruckScreenState extends State<TruckScreen> {
     text: widget.truck?.unladenKg?.toString(),
   );
   late int? _axles = widget.truck?.axles;
-  late String? _type = widget.truck?.type;
-  final _typeText = TextEditingController();
+  late PickedType? _type = switch (widget.truck) {
+    Truck(:final type, :final typeOther) when type.isNotEmpty => (
+      type: type,
+      other: typeOther,
+    ),
+    _ => null,
+  };
+  final _noType = TextEditingController();
   final _axlesText = TextEditingController();
   String? _error;
 
@@ -48,7 +56,7 @@ class _TruckScreenState extends State<TruckScreen> {
 
   @override
   void dispose() {
-    _typeText.dispose();
+    _noType.dispose();
     _axlesText.dispose();
     _save.dispose();
     _setActive.dispose();
@@ -81,9 +89,9 @@ class _TruckScreenState extends State<TruckScreen> {
     final axles = _axles;
     final gross = int.tryParse(_gross.text) ?? 0;
     final unladen = int.tryParse(_unladen.text) ?? 0;
-    final type = _type;
+    final type = _type?.type, other = _type?.other;
     if (number.isEmpty) return _fail('Enter the truck number.');
-    if (type == null || type.isEmpty) return _fail('Choose the truck type.');
+    if (type == null) return _fail('Choose the truck type.');
     if (axles == null) return _fail('Choose the number of axles.');
     if (gross <= 0) return _fail('Enter the total weight from the RC.');
     if (unladen <= 0) return _fail('Enter the empty weight from the RC.');
@@ -100,11 +108,12 @@ class _TruckScreenState extends State<TruckScreen> {
     _send(
       'saved',
       () => _save.run(
-        '$number|$type|$axles|$gross|$unladen',
+        '$number|$type|$other|$axles|$gross|$unladen',
         (key) => _app.repository.saveTruck(
           id: widget.truck?.id,
           number: number,
           type: type,
+          typeOther: other,
           axles: axles,
           grossKg: gross,
           unladenKg: unladen,
@@ -147,26 +156,21 @@ class _TruckScreenState extends State<TruckScreen> {
   }
 
   Future<void> _pickType() async {
-    final type = await pickOne(
-      context,
-      title: 'Truck type',
-      items: [
-        ...{...truckTypes, if (_type?.isNotEmpty == true) _type!},
-      ],
-      name: truckTypeLabel,
-      selected: _type,
-    );
-    if (type == null || !mounted) return;
+    final picked = await pickTruckType(context, _type);
+    if (picked == null || !mounted) return;
     setState(() {
-      _type = type;
-      if (!axleLimits(type).containsKey(_axles)) _axles = null;
+      _type = picked;
+      final type = truckTypeOf(picked.type);
+      // Known by its tyres, so its axles are known too.
+      if (type?.wheels != null) _axles = type!.axles;
+      if (!axleLimits(picked.type).containsKey(_axles)) _axles = null;
       _showPicked();
     });
   }
 
   Future<void> _pickAxles() async {
     // 2 axles is no choice for a trailer.
-    final limits = axleLimits(_type ?? '');
+    final limits = axleLimits(_type?.type ?? '');
     final axles = await pickOne(
       context,
       title: 'Number of axles',
@@ -183,7 +187,6 @@ class _TruckScreenState extends State<TruckScreen> {
   }
 
   void _showPicked() {
-    _typeText.text = _type?.isNotEmpty == true ? truckTypeLabel(_type!) : '';
     _axlesText.text = _axles == null ? '' : '$_axles axles';
   }
 
@@ -217,12 +220,26 @@ class _TruckScreenState extends State<TruckScreen> {
               autocorrect: false,
             ),
             const SizedBox(height: 16),
-            PickField(
-              label: 'Truck type',
-              placeholder: 'Choose the type',
-              controller: _typeText,
-              onTap: _pickType,
-            ),
+            if (_type case final type?) ...[
+              Text('Truck type', style: F1Text.label),
+              const SizedBox(height: 8),
+              TruckTypeCard(
+                type,
+                selected: false,
+                onTap: _pickType,
+                trailing: const F1Icon(
+                  F1Icons.chevron,
+                  size: 18,
+                  color: F1Colors.ink3,
+                ),
+              ),
+            ] else
+              PickField(
+                label: 'Truck type',
+                placeholder: 'Choose the type',
+                controller: _noType,
+                onTap: _pickType,
+              ),
             const SizedBox(height: 16),
             PickField(
               label: 'Number of axles',
