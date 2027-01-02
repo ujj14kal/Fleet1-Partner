@@ -112,8 +112,9 @@ Future<void> _askBattery(BuildContext context, LocationSharing location) async {
     title: 'Keep sharing with the screen off',
     text:
         'To save battery, this phone may stop your location in the middle of '
-        'the trip. Tap "Allow" on the next question to prevent that.',
-    action: 'Continue',
+        'the trip. In the settings that open now, tap "Battery" and choose '
+        '"Unrestricted". Then come back here.',
+    action: 'Open settings',
   );
   if (yes) await location.allowBattery();
 }
@@ -200,8 +201,8 @@ class LocationCard extends StatelessWidget {
                 'To save battery, this phone may stop the sharing when the '
                 'screen is off.',
                 kind: NoticeKind.warning,
-                actionLabel: 'Allow',
-                onAction: location.allowBattery,
+                actionLabel: 'Change',
+                onAction: () => _askBattery(context, location),
               ),
             ],
           ],

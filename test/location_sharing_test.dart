@@ -370,7 +370,8 @@ void main() {
       await t.pump(const Duration(seconds: 2));
       await t.pumpAndSettle();
       expect(find.text('Keep sharing with the screen off'), findsNothing);
-      await tapText(t, 'Allow');
+      await tapText(t, 'Change');
+      await tapText(t, 'Open settings');
       expect(access.battery, 1);
       expect(find.textContaining('may stop the sharing'), findsNothing);
     });
