@@ -72,7 +72,7 @@ class PartnerTerms extends StatelessWidget {
           return e.message;
         }
       },
-      onLeave: session.signOut,
+      onSupport: () => writeToSupport(context),
     );
   }
 }
