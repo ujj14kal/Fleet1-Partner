@@ -41,10 +41,24 @@ class _AssignScreenState extends State<AssignScreen> {
     final truck = _truck!, driver = _driver!;
     // This shipment's own truck and driver do not count as other work.
     final now = app.shipments[widget.shipmentId];
+    final onRoad = now?.status.isOnTruck ?? false;
+    if (onRoad) {
+      final ok = await confirm(
+        context,
+        title: 'Change on the road?',
+        text:
+            'Everything now on ${now?.truckNumber ?? 'the truck'} goes on with '
+            '${truck.number} and ${driver.name}. The customers are told.\n\n'
+            'If the goods have an e-way bill, update the truck number in it '
+            'before the truck moves.',
+        action: 'Yes, change',
+      );
+      if (!ok || !mounted) return;
+    }
     final truckTrips = truck.activeTrips - (now?.truckId == truck.id ? 1 : 0);
     final driverTrips =
         driver.activeTrips - (now?.driverId == driver.id ? 1 : 0);
-    if (truckTrips > 0 || driverTrips > 0) {
+    if (!onRoad && (truckTrips > 0 || driverTrips > 0)) {
       final ok = await confirm(
         context,
         title: 'Already has shipments',
@@ -61,12 +75,13 @@ class _AssignScreenState extends State<AssignScreen> {
       context,
       () => _assign.run(
         '${widget.shipmentId}|${truck.id}|${driver.id}',
-        (key) => app.repository.assignTruck(
-          shipmentId: widget.shipmentId,
-          truckId: truck.id,
-          driverId: driver.id,
-          key: key,
-        ),
+        (key) =>
+            (onRoad ? app.repository.changeLoad : app.repository.assignTruck)(
+              shipmentId: widget.shipmentId,
+              truckId: truck.id,
+              driverId: driver.id,
+              key: key,
+            ),
       ),
       onStale: () async {
         if (mounted) context.pop();

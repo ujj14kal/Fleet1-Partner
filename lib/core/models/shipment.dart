@@ -73,6 +73,18 @@ enum FailedDelivery {
   const FailedDelivery(this.id, this.label);
 }
 
+/// Why the driver got no goods, as `report_failed_pickup` knows it.
+enum FailedPickup {
+  notReady('not_ready', 'The goods are not ready'),
+  closed('closed', 'The place is closed'),
+  noAnswer('no_answer', 'Nobody answers the phone'),
+  wrongAddress('wrong_address', 'The address is wrong'),
+  other('other', 'Another reason');
+
+  final String id, label;
+  const FailedPickup(this.id, this.label);
+}
+
 enum ScanStage {
   pickup('pickup', 'Pickup'),
   delivery('delivery', 'Delivery');

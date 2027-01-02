@@ -597,6 +597,40 @@ class SupabasePartnerRepository implements PartnerRepository {
   );
 
   @override
+  Future<Shipment> changeLoad({
+    required String shipmentId,
+    required String truckId,
+    required String driverId,
+    required String key,
+  }) async => Shipment.fromJson(
+    _map(
+      await _rpc('change_load', {
+        'p_shipment_id': shipmentId,
+        'p_truck_id': truckId,
+        'p_driver_id': driverId,
+        'p_key': key,
+      }),
+    ),
+  );
+
+  @override
+  Future<Shipment> reportFailedPickup({
+    required String shipmentId,
+    required FailedPickup reason,
+    required String note,
+    required String key,
+  }) async => Shipment.fromJson(
+    _map(
+      await _rpc('report_failed_pickup', {
+        'p_shipment_id': shipmentId,
+        'p_reason': reason.id,
+        'p_note': note.isEmpty ? null : note,
+        'p_key': key,
+      }),
+    ),
+  );
+
+  @override
   Future<Shipment> reportFailedDelivery({
     required String shipmentId,
     required FailedDelivery reason,

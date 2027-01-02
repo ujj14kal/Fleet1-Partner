@@ -181,6 +181,20 @@ class _PickupScreenState extends State<PickupScreen> {
         : step == RoundStep.pickedUp
         ? r.ready
         : r.waiting;
+    final date = r.pickupDate;
+    if (step == RoundStep.start &&
+        date != null &&
+        date.isAfter(DateTime.now())) {
+      final ok = await confirm(
+        context,
+        title: 'Start before the pickup date?',
+        text:
+            'This pickup is planned for ${formatDate(date)}. If you start now, '
+            'the customer is told that the truck is coming.',
+        action: 'Start now',
+      );
+      if (!ok || !mounted) return;
+    }
     if (step == RoundStep.pickedUp || step == RoundStep.onTheWay) {
       final ok = await confirm(
         context,

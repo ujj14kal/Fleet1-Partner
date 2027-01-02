@@ -254,6 +254,34 @@ void main() {
     });
   });
 
+  test('change_load and report_failed_pickup', () async {
+    await build().changeLoad(
+      shipmentId: 's1',
+      truckId: 't2',
+      driverId: 'd2',
+      key: 'k',
+    );
+    expectRpc('change_load', {
+      'p_shipment_id': 's1',
+      'p_truck_id': 't2',
+      'p_driver_id': 'd2',
+      'p_key': 'k',
+    });
+    requests.clear();
+    await build().reportFailedPickup(
+      shipmentId: 's1',
+      reason: FailedPickup.notReady,
+      note: 'Come at 5',
+      key: 'k2',
+    );
+    expectRpc('report_failed_pickup', {
+      'p_shipment_id': 's1',
+      'p_reason': 'not_ready',
+      'p_note': 'Come at 5',
+      'p_key': 'k2',
+    });
+  });
+
   test('update_shipment_status', () async {
     await build().updateStatus(
       shipmentId: 's1',
