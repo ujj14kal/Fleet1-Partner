@@ -42,8 +42,12 @@ String? redirectFor(
       if (coldStart && path == '/') return '/intro';
       if (coldStart && path == '/intro') return null;
       return path.startsWith('/login') ? null : '/login';
+    // Only the terms and the help pages.
     case SessionStatus.signedIn when !agreed:
-      return path == '/terms' ? null : '/terms';
+      final help = role == PartnerRole.driver ? '/d/support' : '/t/support';
+      return path == '/terms' || path == help || path.startsWith('$help/')
+          ? null
+          : '/terms';
     case SessionStatus.signedIn:
       final (prefix, home) = role == PartnerRole.driver
           ? ('/d/', '/d/jobs')
@@ -71,6 +75,12 @@ List<GoRoute> _help(String home) => supportRoutes(home, (context) {
     errorText: messageOf,
     fresh: app.resumed,
     person: app.session.account?.userId ?? '',
+    signedInAs: [
+      ?app.session.account?.name,
+      ?app.session.account?.organisationName,
+    ].join(', '),
+    email: app.session.account?.email ?? '',
+    agreed: app.session.account?.terms.agreed ?? true,
   );
 });
 

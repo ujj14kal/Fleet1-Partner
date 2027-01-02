@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/data/partner_exception.dart';
 import '../../core/state/app_scope.dart';
@@ -79,7 +80,7 @@ class PartnerTerms extends StatelessWidget {
           return e.message;
         }
       },
-      onSupport: () => writeToSupport(context),
+      onHelp: () => context.push(driver ? '/d/support/new' : '/t/support/new'),
     );
   }
 }
