@@ -159,6 +159,7 @@ class _ManyAssignScreenState extends State<ManyAssignScreen> {
         if (driver.activeTrips > 0)
           '${driver.name} has ${driver.activeTrips} unfinished '
               'shipment${driver.activeTrips == 1 ? '' : 's'}.',
+        carrierRisk,
       ].join('\n\n'),
       action: 'Assign',
     );

@@ -13,6 +13,7 @@ import '../auth/phone_login.dart';
 import '../config/app_config.dart';
 import '../config/login_config.dart';
 import '../errors/error_report.dart';
+import '../../features/terms/terms_page.dart' show Terms;
 import '../models/account.dart';
 import '../models/fleet.dart';
 import '../models/many.dart';
@@ -230,6 +231,7 @@ class SupabasePartnerRepository implements PartnerRepository {
         'This login does not belong to a transporter or driver.',
       );
     }
+    final terms = await _client.rpc<dynamic>('my_terms');
     final profile = await _client
         .from('profiles')
         .select('full_name, phone')
@@ -243,8 +245,13 @@ class SupabasePartnerRepository implements PartnerRepository {
       role: membership['role'] == 'manager'
           ? PartnerRole.manager
           : PartnerRole.driver,
+      terms: Terms.fromJson(_map(terms)),
     );
   });
+
+  @override
+  Future<void> agreeToTerms(String version) =>
+      _rpc('agree_to_terms', {'p_version': version});
 
   @override
   Future<void> signOut() => _guard('sign_out', _forgetLogin);

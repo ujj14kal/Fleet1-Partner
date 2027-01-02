@@ -1,3 +1,5 @@
+import '../../features/terms/terms_page.dart' show Terms;
+
 /// The two kinds of people who use this app.
 enum PartnerRole { manager, driver }
 
@@ -8,13 +10,26 @@ class Account {
   final String organisationName;
   final PartnerRole role;
 
+  /// Until they agreed, only the page with the terms opens.
+  final Terms terms;
+
   const Account({
     required this.userId,
     required this.name,
     required this.organisationName,
     required this.role,
     this.phone,
+    this.terms = const Terms(),
   });
+
+  Account withTerms(Terms terms) => Account(
+    userId: userId,
+    name: name,
+    phone: phone,
+    organisationName: organisationName,
+    role: role,
+    terms: terms,
+  );
 
   bool get isDriver => role == PartnerRole.driver;
   String get roleLabel => isDriver ? 'Driver' : 'Transporter manager';

@@ -280,6 +280,12 @@ class _DeliveryFormState extends State<_DeliveryForm> {
   Widget _codeFields() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      const Notice(
+        'First let the receiver count and check the goods. Write any damage or '
+        'shortage under Remarks and show it in the photo.',
+        kind: NoticeKind.warning,
+      ),
+      const SizedBox(height: 10),
       Text(
         _codeExpires == null
             ? 'The company that booked gets the code in its Fleet1 Logistics app and '

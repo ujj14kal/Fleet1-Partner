@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:fleet1_driver/core/state/app_scope.dart';
 import 'package:fleet1_driver/features/driver/scan_screen.dart';
+import 'package:fleet1_driver/features/terms/terms_page.dart';
 import 'package:fleet1_driver/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -65,6 +66,12 @@ void main() {
           '',
         );
         await settle();
+      }
+      // The page that comes before everything else: /t/terms, /d/terms.
+      if (route.endsWith('/terms')) {
+        services.session.account = services.session.account!.withTerms(
+          const Terms(agreed: false),
+        );
       }
       final router = GoRouter.of(tester.element(find.byType(Navigator).first));
       if (route.contains('/shipment/')) {

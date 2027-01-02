@@ -17,7 +17,6 @@ import 'core/location/location_host.dart';
 import 'core/push/phone_messages.dart';
 import 'core/router/app_router.dart';
 import 'core/state/app_scope.dart';
-import 'core/state/session.dart';
 import 'core/theme/app_theme.dart';
 import 'features/driver/location_card.dart' show askForTrip;
 import 'shared/widgets/partner_widgets.dart' show showMessage;
@@ -79,7 +78,7 @@ class _PartnerAppState extends State<PartnerApp> {
   );
 
   void _startPush() {
-    if (widget.services.session.status != SessionStatus.signedIn) return;
+    if (!widget.services.session.ready) return;
     // After the first page, so that a tapped notification opens above it.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => widget.services.push.start(),
@@ -101,10 +100,7 @@ class _PartnerAppState extends State<PartnerApp> {
     if (_asking?.isActive ?? false) return;
     _asking = Timer(const Duration(seconds: 1), () {
       final context = _router.routerDelegate.navigatorKey.currentContext;
-      if (context == null ||
-          widget.services.session.status != SessionStatus.signedIn) {
-        return;
-      }
+      if (context == null || !widget.services.session.ready) return;
       unawaited(askForTrip(context, location));
     });
   }

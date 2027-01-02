@@ -30,6 +30,12 @@ Future<void> openPrivacyPolicy(BuildContext context) => _open(
   'Could not open a browser on this phone.',
 );
 
+Future<void> openTerms(BuildContext context) => _open(
+  context,
+  Uri.https('www.fleet1.in', '/terms.html'),
+  'Could not open a browser on this phone.',
+);
+
 /// Starts Google Maps from where the phone is now. It follows the road that is
 /// really taken, and finds a new way after a wrong turn.
 Future<void> navigateTo(BuildContext context, Place place) =>
