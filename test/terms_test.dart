@@ -63,7 +63,11 @@ void main() {
 
       expect(find.text(mine), findsOneWidget);
       expect(find.byType(F1TabBar), findsNothing);
-      expect(find.text('support@fleet1.in'), findsOneWidget);
+      await tap(find.text('Need help?'));
+      expect(find.text('Question about the terms'), findsOneWidget);
+      expect(find.byType(F1TabBar), findsNothing);
+      await tap(find.bySemanticsLabel('Back'));
+      expect(find.text(mine), findsOneWidget);
       await tap(button('Agree and continue'));
       expect(repo.versions, isEmpty, reason: 'not before the tick');
       await tap(find.byType(F1Check));

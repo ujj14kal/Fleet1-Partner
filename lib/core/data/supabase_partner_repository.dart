@@ -241,6 +241,7 @@ class SupabasePartnerRepository implements PartnerRepository {
       userId: user.id,
       name: profile?['full_name'] as String? ?? user.email ?? 'Partner',
       phone: profile?['phone'] as String?,
+      email: user.email?.endsWith('.invalid') ?? true ? null : user.email,
       organisationName: membership['organisations']['name'] as String? ?? '',
       role: membership['role'] == 'manager'
           ? PartnerRole.manager

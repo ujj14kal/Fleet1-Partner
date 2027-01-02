@@ -68,7 +68,7 @@ void main() {
         await settle();
       }
       // The page that comes before everything else: /t/terms, /d/terms.
-      if (route.endsWith('/terms')) {
+      if (route.endsWith('/terms') || route.endsWith('?before')) {
         services.session.account = services.session.account!.withTerms(
           const Terms(agreed: false),
         );

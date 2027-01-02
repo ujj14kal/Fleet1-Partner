@@ -7,6 +7,9 @@ class Account {
   final String userId;
   final String name;
   final String? phone;
+
+  /// Null for somebody who signs in with a number only.
+  final String? email;
   final String organisationName;
   final PartnerRole role;
 
@@ -19,6 +22,7 @@ class Account {
     required this.organisationName,
     required this.role,
     this.phone,
+    this.email,
     this.terms = const Terms(),
   });
 
@@ -26,6 +30,7 @@ class Account {
     userId: userId,
     name: name,
     phone: phone,
+    email: email,
     organisationName: organisationName,
     role: role,
     terms: terms,
